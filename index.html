@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="de" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Gymmie</title>
+<meta name="description" content="Trainings-App für Kraft, Muskelaufbau, Sprungkraft und Volleyball. Offline nutzbar, Daten bleiben am Gerät.">
+<meta name="theme-color" content="#0b1020">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Gymmie">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png" type="image/png">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<main id="view" tabindex="-1"></main>
+<div id="timer" class="timer" hidden></div>
+<nav id="nav" aria-label="Hauptmenü"></nav>
+<dialog id="sheet"></dialog>
+<div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
+<noscript>Gymmie braucht JavaScript.</noscript>
+<script src="logic.js"></script>
+<script src="data.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

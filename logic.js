@@ -1,0 +1,452 @@
+/* Gymmie – Rechenlogik ohne Oberfläche. Läuft im Browser (window.L) und in Node (Tests). */
+(function (root) {
+  'use strict';
+
+  const GOALS = {
+    strength: { name: 'Maximalkraft', short: 'Kraft', repMin: 3, repMax: 6, startReps: 4, rir: 2, sets: 3, rest: 240, order: 2,
+      rule: 'Mind. 80 % vom 1RM, 2–3 Sätze, mind. 2× pro Woche' },
+    hyper: { name: 'Muskelaufbau', short: 'Aufbau', repMin: 6, repMax: 12, startReps: 8, rir: 2, sets: 3, rest: 120, order: 3,
+      rule: 'Mind. 10 Sätze pro Muskel und Woche, 1–3 Wiederholungen Reserve' },
+    endurance: { name: 'Kraftausdauer', short: 'Ausdauer', repMin: 15, repMax: 25, startReps: 15, rir: 2, sets: 3, rest: 75, order: 4,
+      rule: 'Ab 15 Wiederholungen pro Satz' },
+    power: { name: 'Schnellkraft', short: 'Schnell', repMin: 3, repMax: 5, startReps: 3, rir: null, sets: 4, rest: 150, order: 1,
+      rule: '30–70 % vom 1RM, so schnell wie möglich, höchstens 24 Wiederholungen' },
+    jump: { name: 'Sprungkraft', short: 'Sprung', repMin: 4, repMax: 8, startReps: 5, rir: null, sets: 3, rest: 90, order: 0,
+      rule: 'Ausgeruht und maximal springen, 2× pro Woche, wenige saubere Sprünge' }
+  };
+  // Grenzen, die der Nutzer im Editor nicht unter- bzw. überschreiten darf
+  const REP_LIMITS = { strength: [1, 8], hyper: [5, 30], endurance: [15, 50], power: [1, 6], jump: [1, 15] };
+  const MUSCLES = {
+    chest: 'Brust', lats: 'Breiter Rücken', upback: 'Oberer Rücken', fdelt: 'Vordere Schulter', sdelt: 'Seitliche Schulter',
+    rdelt: 'Hintere Schulter', triceps: 'Trizeps', biceps: 'Bizeps', quads: 'Vorderer Oberschenkel', hams: 'Hinterer Oberschenkel',
+    glutes: 'Gesäß', calves: 'Waden', core: 'Rumpf'
+  };
+  const WEEK_SETS = 10, WEEK_DAYS = 2;
+  const isQuality = g => g === 'power' || g === 'jump';
+
+  /* ---------- Datum (lokal, als JJJJ-MM-TT) ---------- */
+  const pad = n => String(n).padStart(2, '0');
+  const dstr = d => d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate());
+  const pdate = s => { const [y, m, d] = s.split('-').map(Number); return new Date(y, m - 1, d, 12); };
+  const addDays = (s, n) => { const d = pdate(s); d.setDate(d.getDate() + n); return dstr(d); };
+  const diffDays = (a, b) => Math.round((pdate(b) - pdate(a)) / 864e5);
+  const weekStart = s => addDays(s, -((pdate(s).getDay() + 6) % 7));
+  const isDate = s => typeof s === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(s) && dstr(pdate(s)) === s;
+
+  /* ---------- 1RM ----------
+     Bis 10 Wiederholungen Brzycki, darüber Epley. Beide ergeben bei genau 10 denselben Wert. */
+  const factor = n => n <= 1 ? 1 : n <= 10 ? 36 / (37 - n) : 1 + n / 30;
+  const maxReps = (e1, load) => {
+    if (load <= 0) return 99;
+    const r = e1 / load;
+    if (r <= 1) return r >= 0.999 ? 1 : 0;
+    return r <= 4 / 3 ? 37 - 36 / r : Math.min(99, 30 * (r - 1));
+  };
+
+  const bwAt = (st, date) => {
+    const w = [...st.profile.weights].sort((a, b) => a.date < b.date ? -1 : 1);
+    if (!w.length) return 0;
+    let v = w[0].kg;
+    for (const x of w) if (x.date <= date) v = x.kg;
+    return v;
+  };
+  const share = ex => (ex.bwPct || 0) / 100;
+  const setLoad = (ex, s) => (s.weight || 0) + (s.bw || 0) * share(ex);
+  const setE1 = (ex, s) => s.rir == null || !(s.reps > 0) ? null : setLoad(ex, s) * factor(s.reps + s.rir);
+
+  const setsOf = (st, exId) => st.sets.filter(s => s.exId === exId && !s.warm);
+  const sessionsOf = (st, exId, before) => {
+    const by = {};
+    for (const s of setsOf(st, exId)) if (!before || s.date < before) (by[s.date] = by[s.date] || []).push(s);
+    return Object.keys(by).sort().map(date => ({ date, sets: by[date].sort((a, b) => a.ts - b.ts) }));
+  };
+
+  const bestE1 = (ex, sets) => {
+    const c = sets.filter(s => setE1(ex, s) > 0);
+    const n = s => s.reps + s.rir;
+    const good = c.filter(s => n(s) <= 12 && s.rir <= 4);
+    const ok = good.length ? good : c.filter(s => n(s) <= 12);
+    const use = ok.length ? ok : c;
+    return use.length ? { e1: Math.max(...use.map(s => setE1(ex, s))), rough: !ok.length } : null;
+  };
+
+  /* Aktuelle Leistung: Mittel der besten Sätze der letzten zwei Einheiten; sonst Startwerte. */
+  const estimate = (st, ex, today, before) => {
+    const ses = sessionsOf(st, ex.id, before).map(s => ({ date: s.date, b: bestE1(ex, s.sets) })).filter(s => s.b);
+    const last = ses[ses.length - 1];
+    const base = (ex.baseline || []).filter(b => b.reps > 0);
+    const baseNewer = base.length && (!last || (ex.baselineDate && ex.baselineDate > last.date));
+    if (baseNewer) {
+      const bw = bwAt(st, ex.baselineDate || today);
+      const e1 = Math.max(...base.map(b => setE1(ex, { weight: b.weight, bw, reps: b.repsMax ? (b.reps + b.repsMax) / 2 : b.reps, rir: b.rir || 0 })));
+      return e1 > 0 ? { e1, source: 'start', date: ex.baselineDate || null, rough: false } : null;
+    }
+    if (!last) return null;
+    const prev = ses[ses.length - 2];
+    const useP = prev && diffDays(prev.date, last.date) <= 42;
+    return { e1: useP ? (last.b.e1 + prev.b.e1) / 2 : last.b.e1, source: 'sets', date: last.date, rough: last.b.rough };
+  };
+
+  const cfg = (st, ex) => {
+    const g = GOALS[ex.goal];
+    let repMin = ex.repMin || g.repMin, repMax = ex.repMax || g.repMax;
+    if (repMax < repMin) repMax = repMin;
+    let sets = ex.sets || g.sets, auto = !ex.sets;
+    if (ex.goal === 'hyper' && !ex.sets) {
+      const m = ex.muscles[0];
+      const n = st.exercises.filter(e => !e.archived && !isQuality(e.goal) && e.muscles[0] === m).length || 1;
+      sets = Math.max(3, Math.min(5, Math.ceil(WEEK_SETS / (WEEK_DAYS * n))));
+    }
+    if (ex.goal === 'power') sets = Math.max(1, Math.min(sets, Math.floor(24 / repMax)));
+    const startReps = Math.max(repMin, Math.min(repMax, ex.repMin || ex.repMax ? Math.round(repMin + (repMax - repMin) / 3) : g.startReps));
+    return { ...g, repMin, repMax, sets, auto, startReps, rest: ex.rest || g.rest, step: ex.step || 2.5 };
+  };
+
+  const jumpCap = st => { const a = st.profile.trainingAge; return a == null || a < 1 ? 60 : a < 2 ? 80 : 100; };
+  const jumpIds = st => new Set(st.exercises.filter(e => e.goal === 'jump').map(e => e.id));
+  const contactsOn = (st, date) => { const j = jumpIds(st); return st.sets.filter(s => s.date === date && !s.warm && j.has(s.exId)).reduce((a, s) => a + s.reps, 0); };
+
+  const EPS = 1e-6;
+  const rnd = (v, step, mode) => {
+    const q = v / step;
+    const r = mode === 'up' ? Math.ceil(q - EPS) : mode === 'down' ? Math.floor(q + EPS) : Math.round(q);
+    return Math.round(r * step * 1000) / 1000;
+  };
+  const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+  const nf = v => (Math.round(v * 100) / 100).toLocaleString('de-DE');
+  const kgx = (ex, v) => share(ex) ? (v > 0 ? '+' + nf(v) + ' kg' : v < 0 ? '−' + nf(-v) + ' kg Hilfe' : 'nur Körpergewicht') : nf(v) + ' kg';
+
+  /* Gewicht aus dem geschätzten 1RM ableiten */
+  const fromE1 = (ex, c, e1, bw) => {
+    const own = bw * share(ex), min = share(ex) ? -Math.max(0, own - 1) : 0;
+    let ext;
+    if (ex.goal === 'power') {
+      ext = rnd(e1 * 0.55 - own, c.step, 'near');
+      if (ext + own > 0.7 * e1 + EPS) ext = rnd(0.7 * e1 - own, c.step, 'down');
+    } else {
+      ext = rnd(e1 / factor(c.startReps + c.rir) - own, c.step, 'down');
+      if (ex.goal === 'strength') ext = Math.max(ext, rnd(0.8 * e1 - own, c.step, 'up'));
+    }
+    ext = Math.max(min, ext);
+    return { ext, reps: ex.goal === 'power' ? c.startReps : clamp(Math.floor(maxReps(e1, ext + own) - c.rir + 0.3), c.repMin, c.repMax) };
+  };
+
+  const mainWeight = sets => {
+    const n = {}; sets.forEach(s => n[s.weight] = (n[s.weight] || 0) + 1);
+    return Number(Object.keys(n).sort((a, b) => n[b] - n[a] || b - a)[0]);
+  };
+
+  /* ---------- Was ist als Nächstes dran? ---------- */
+  const plan = (st, ex, today) => {
+    const c = cfg(st, ex), bw = bwAt(st, today), own = bw * share(ex);
+    const todays = setsOf(st, ex.id).filter(s => s.date === today).sort((a, b) => a.ts - b.ts);
+    const hist = sessionsOf(st, ex.id, today);
+    const out = { goal: ex.goal, quality: isQuality(ex.goal), sets: c.sets, doneSets: todays.length, rest: c.rest, rir: c.rir, repMin: c.repMin, repMax: c.repMax, why: [] };
+    const est = estimate(st, ex, today, todays.length ? today : undefined) || estimate(st, ex, today);
+    out.e1 = est ? est.e1 : null; out.est = est;
+
+    if (ex.goal === 'jump') jumpPlan(st, ex, today, c, todays, hist, out);
+    else if (ex.goal === 'power') powerPlan(ex, c, own, todays, hist, est, out);
+    else loadPlan(st, ex, today, c, own, todays, hist, est, out);
+
+    out.done = todays.length >= out.sets;
+    if (!out.needStart) {
+      out.load = out.ext + own;
+      out.pct = out.e1 && ex.goal !== 'jump' ? out.load / out.e1 : null;
+      if (share(ex) && out.ext < 0) out.why.push('Dein Körpergewicht allein ist dafür zu schwer. Nimm ein Band oder eine Maschine, die dich um etwa ' + nf(-out.ext) + ' kg entlastet.');
+    }
+    return out;
+  };
+
+  function loadPlan(st, ex, today, c, own, todays, hist, est, out) {
+    const min = share(ex) ? -Math.max(0, own - 1) : 0;
+    const strength = ex.goal === 'strength';
+    const floor = est && strength ? Math.max(min, rnd(0.8 * est.e1 - own, c.step, 'up')) : -Infinity;
+    const maxR = (ext) => maxReps(est.e1, ext + own);
+    if (!est) { out.needStart = true; out.ext = 0; out.reps = c.startReps; out.why.push('Noch keine Werte. Nimm ein Gewicht, das du etwa ' + (c.startReps + c.rir) + '-mal schaffst, mach ' + c.startReps + ' Wiederholungen und trag den Satz ein. Danach rechnet Gymmie weiter.'); return; }
+
+    if (todays.length) {
+      const l = todays[todays.length - 1];
+      let ext = l.weight, reps = clamp(l.reps - (l.rir <= 0 ? 1 : 0), c.repMin, c.repMax);
+      if (l.reps < c.repMin) {
+        const lower = Math.max(min, l.weight - Math.max(c.step, rnd(setLoad(ex, l) * 0.05, c.step, 'near')));
+        ext = strength ? Math.max(lower, Math.min(floor, l.weight)) : lower; reps = c.repMin;
+        out.why.push(ext < l.weight ? 'Der letzte Satz lag unter ' + c.repMin + ' Wiederholungen, deshalb etwas leichter.' : 'Der letzte Satz lag unter ' + c.repMin + ' Wiederholungen. Leichter wäre unter 80 % vom 1RM, also Gewicht halten und länger pausieren.');
+      } else if (l.rir >= 5) {
+        ext = l.weight + c.step; reps = clamp(l.reps, c.repMin, c.repMax);
+        out.why.push('Der letzte Satz war zu leicht (5 oder mehr in Reserve), deshalb eine Stufe schwerer.');
+      } else out.why.push(l.rir <= 0 ? 'Der letzte Satz ging bis ans Limit. Gleiches Gewicht, eine Wiederholung weniger, dafür sauber.' : 'Gleiches Gewicht wie im letzten Satz.');
+      out.ext = ext; out.reps = reps; out.kind = 'next'; return;
+    }
+
+    const last = hist[hist.length - 1];
+    if (!last || (est.source === 'start')) {
+      const p = fromE1(ex, c, est.e1, st ? own / (share(ex) || 1) : 0);
+      out.ext = p.ext; out.reps = p.reps; out.kind = 'start';
+      out.why.push('Aus deinen Startwerten geschätzt: 1RM etwa ' + nf(Math.round(est.e1)) + ' kg' + (share(ex) ? ' Gesamtlast' : '') + '.');
+      return;
+    }
+    const gap = diffDays(last.date, today);
+    if (gap > 21) {
+      const p = fromE1(ex, c, est.e1 * 0.9, own / (share(ex) || 1));
+      out.ext = p.ext; out.reps = p.reps; out.kind = 'return';
+      out.why.push(gap + ' Tage Pause: zum Wiedereinstieg mit etwa 10 % weniger rechnen. Das ist eine Faustregel.');
+      return;
+    }
+    const W = mainWeight(last.sets), A = last.sets.filter(s => s.weight === W);
+    const minR = Math.min(...A.map(s => s.reps)), rirs = A.map(s => s.rir == null ? 2 : s.rir);
+    const list = A.map(s => s.reps).join(', ');
+    const tooHeavy = A[0].reps < c.repMin;
+    const offGoal = (strength && W < floor) || minR > c.repMax + 3 || (ex.goal !== 'strength' && A[0].reps < c.repMin - 2);
+    const okSession = S => { const w = mainWeight(S.sets), a = S.sets.filter(s => s.weight === w); return a.length >= Math.min(2, c.sets) && a.every(s => s.reps >= c.repMax && (s.rir == null || s.rir >= 1)) ? w : null; };
+    const needTwo = (st.profile.trainingAge || 0) >= 2;
+    const prev = hist[hist.length - 2];
+    const success = okSession(last) != null && (!needTwo || (prev && okSession(prev) != null && okSession(prev) >= W));
+
+    if (offGoal) {
+      const p = fromE1(ex, c, est.e1, own / (share(ex) || 1));
+      out.ext = p.ext; out.reps = p.reps; out.kind = 'recalc';
+      out.why.push('Zuletzt ' + kgx(ex, W) + ' × ' + list + '. Das passt nicht zum Ziel ' + c.name + ', deshalb neu aus deinem 1RM berechnet.');
+    } else if (tooHeavy) {
+      const p = fromE1(ex, c, est.e1, own / (share(ex) || 1));
+      out.ext = Math.max(floor, Math.max(min, Math.min(W - c.step, p.ext)));
+      out.reps = clamp(Math.floor(maxR(out.ext) - c.rir + 0.3), c.repMin, c.repMax); out.kind = 'down';
+      out.why.push('Zuletzt ' + kgx(ex, W) + ' × ' + list + ': zu schwer für mind. ' + c.repMin + ' Wiederholungen.' + (out.ext < W ? ' Deshalb leichter.' : ' Leichter wäre unter 80 % vom 1RM.'));
+    } else if (success || rirs.every(r => r >= 4)) {
+      const nw = Math.max(W + c.step, floor), can = Math.floor(maxR(nw) + 0.3);
+      if (can - 1 < c.repMin && success) {
+        out.ext = W; out.reps = minR + 1; out.kind = 'hold';
+        out.why.push('Alle Sätze geschafft, aber ' + nf(c.step) + ' kg mehr wären noch ein zu großer Sprung. Erst mehr Wiederholungen sammeln oder kleinere Scheiben nehmen.');
+      } else {
+        out.ext = nw; out.reps = clamp(can - c.rir, c.repMin, c.repMax); out.kind = 'up';
+        out.why.push('Zuletzt ' + kgx(ex, W) + ' × ' + list + (success ? ' mit Reserve' : ' mit viel Reserve') + '. Zeit für mehr Gewicht.');
+      }
+    } else {
+      out.ext = W; out.kind = 'hold';
+      out.reps = rirs.every(r => r <= 0) ? clamp(minR, c.repMin, c.repMax) : clamp(minR + 1, c.repMin, c.repMax);
+      out.why.push('Zuletzt ' + kgx(ex, W) + ' × ' + list + '. ' + (rirs.every(r => r <= 0) ? 'Alles bis ans Limit: gleiches Gewicht, diesmal 1–2 in Reserve lassen.' : 'Gleiches Gewicht, in allen Sätzen ' + out.reps + ' anpeilen. Ab ' + c.repMax + ' in allen Sätzen mit Reserve wird gesteigert.'));
+      if (needTwo && okSession(last) != null) out.why.push('Bestätige das noch einmal, dann wird gesteigert.');
+    }
+  }
+
+  function powerPlan(ex, c, own, todays, hist, est, out) {
+    if (!est) { out.needStart = true; out.ext = 0; out.reps = c.startReps; out.why.push('Für Schnellkraft braucht Gymmie dein 1RM. Trag bei der Übung unter „Startwerte“ einen schweren Satz ein.'); return; }
+    out.reps = c.startReps; out.kind = 'power';
+    const cap = rnd(0.7 * est.e1 - own, c.step, 'down');
+    const lo = share(ex) ? -Math.max(0, own - 1) : 0;
+    const l = todays[todays.length - 1];
+    if (l) {
+      out.reps = clamp(l.reps, 1, c.repMax); out.ext = l.weight;
+      if (l.q === 0) { out.sets = todays.length; out.why.push('Du wirst langsamer. Bei Schnellkraft ist hier Schluss für heute.'); }
+      else out.why.push('Gleiches Gewicht, jede Wiederholung so schnell wie möglich.');
+      return;
+    }
+    const base = fromE1(ex, c, est.e1, own / (share(ex) || 1)).ext;
+    const last = hist[hist.length - 1];
+    if (!last || diffDays(est.date || last.date, last.date) < 0) { out.ext = base; out.why.push('Start bei etwa 55 % vom 1RM, so schnell wie möglich.'); return; }
+    const W = mainWeight(last.sets);
+    if (last.sets.every(s => s.q === 2)) { out.ext = W + c.step; out.why.push('Letztes Mal alles schnell: eine Stufe mehr.'); }
+    else if (last.sets.some(s => s.q === 0)) { out.ext = W - c.step; out.why.push('Letztes Mal wurde es langsam: eine Stufe weniger.'); }
+    else { out.ext = W; out.why.push('Gewicht halten, bis alle Sätze schnell sind.'); }
+    if (out.ext > cap) { out.ext = cap; out.why.push('Mehr als 70 % vom 1RM ist für Schnellkraft nicht vorgesehen. Wirst du stärker, aktualisiere den Startwert.'); }
+    out.ext = Math.max(lo, out.ext);
+  }
+
+  function jumpPlan(st, ex, today, c, todays, hist, out) {
+    out.kind = 'jump'; out.ext = 0; out.reps = c.startReps; out.cap = jumpCap(st); out.contacts = contactsOn(st, today);
+    const last = hist[hist.length - 1];
+    if (last) {
+      const r = Math.max(...last.sets.map(s => s.reps));
+      if (last.sets.every(s => s.q === 2) && last.sets.length >= Math.min(2, c.sets)) {
+        out.reps = clamp(r + 1, c.repMin, c.repMax);
+        out.why.push(r >= c.repMax ? 'Alles sauber und am oberen Ende. Nimm eine schwierigere Variante statt noch mehr Sprünge.' : 'Letztes Mal alles explosiv: ein Sprung mehr pro Satz.');
+      } else if (last.sets.some(s => s.q === 0)) { out.reps = clamp(r - 1, c.repMin, c.repMax); out.why.push('Letztes Mal warst du müde: weniger Sprünge, dafür maximal.'); }
+      else { out.reps = clamp(r, c.repMin, c.repMax); out.why.push('Gleiche Menge, jeder Sprung maximal hoch.'); }
+      if (diffDays(last.date, today) > 21) { out.reps = c.repMin; out.why = ['Längere Pause: mit wenigen Sprüngen wieder einsteigen.']; }
+    } else out.why.push('Voll ausgeruht springen, leise und weich landen.');
+    const room = Math.max(0, out.cap - out.contacts);
+    const fit = todays.length + Math.floor(room / out.reps);
+    if (fit < out.sets) { out.sets = fit; out.why.push('Heute höchstens ' + out.cap + ' Sprünge insgesamt (Faustregel für dein Trainingsalter).'); }
+    const l = todays[todays.length - 1];
+    if (l) {
+      const best = Math.max(0, ...todays.map(s => s.height || 0));
+      if (l.q === 0 || (l.height && l.height < best * 0.9)) { out.sets = todays.length; out.why = ['Du springst nicht mehr voll. Hier aufhören bringt mehr als weitermachen.']; }
+    }
+  }
+
+  /* ---------- Woche und Reihenfolge ---------- */
+  const countsAsHard = s => !s.warm && s.rir != null && s.rir <= 3;
+  const weekMuscles = (st, today) => {
+    const a = weekStart(today), b = addDays(a, 6), out = {};
+    for (const m in MUSCLES) out[m] = { sets: 0, direct: 0 };
+    const ex = Object.fromEntries(st.exercises.map(e => [e.id, e]));
+    for (const s of st.sets) {
+      const e = ex[s.exId];
+      if (!e || s.date < a || s.date > b || !countsAsHard(s)) continue;
+      e.muscles.forEach(m => { if (out[m]) { out[m].sets++; out[m].direct++; } });
+      (e.secondary || []).forEach(m => { if (out[m]) out[m].sets += 0.5; });
+    }
+    return out;
+  };
+  const weekDays = (st, exId, today) => { const a = weekStart(today), b = addDays(a, 6); return new Set(setsOf(st, exId).filter(s => s.date >= a && s.date <= b).map(s => s.date)).size; };
+
+  const status = (st, ex, today) => {
+    const p = plan(st, ex, today), days = weekDays(st, ex.id, today);
+    if (p.doneSets) return { state: p.done ? 'today' : 'active', days, text: p.done ? 'Heute erledigt' : 'Satz ' + (p.doneSets + 1) + ' von ' + p.sets, plan: p };
+    // Erholung: gleiche Hauptmuskeln (bzw. Sprünge) gestern belastet?
+    const by = Object.fromEntries(st.exercises.map(e => [e.id, e]));
+    const yest = addDays(today, -1);
+    let hit = null;
+    if (ex.goal === 'jump') {
+      if ((st.games || []).some(g => g.date === today)) hit = 'Heute Volleyball: das sind genug Sprünge';
+      else if ((st.games || []).some(g => g.date === yest)) hit = 'Gestern Volleyball: Beine erholen lassen';
+      else if (contactsOn(st, yest)) hit = 'Gestern gesprungen: morgen wieder';
+      else if (p.sets <= 0) hit = 'Sprungmenge für heute erreicht';
+    } else {
+      const s = st.sets.find(s => s.date === yest && !s.warm && by[s.exId] && by[s.exId].goal !== 'jump' && by[s.exId].muscles.some(m => ex.muscles.includes(m)));
+      if (s) hit = s.exId === ex.id ? 'Gestern trainiert: morgen wieder' : MUSCLES[by[s.exId].muscles.find(m => ex.muscles.includes(m))] + ' gestern trainiert';
+    }
+    let met, text;
+    if (ex.goal === 'hyper') {
+      const m = ex.muscles[0], n = weekMuscles(st, today)[m].sets;
+      met = n >= WEEK_SETS; text = MUSCLES[m] + ': ' + nf(n) + ' von ' + WEEK_SETS + ' Sätzen diese Woche';
+    } else { met = days >= WEEK_DAYS; text = days + ' von ' + WEEK_DAYS + ' Einheiten diese Woche'; }
+    if (met) return { state: 'week', days, text: 'Wochenziel erreicht', plan: p };
+    if (hit) return { state: 'recover', days, text: hit, plan: p };
+    return { state: 'due', days, text, plan: p };
+  };
+
+  const queue = (st, today) => {
+    const rank = { active: 0, due: 1, recover: 2, week: 3, today: 4 };
+    const lastDate = id => { const s = sessionsOf(st, id); return s.length ? s[s.length - 1].date : '0000-00-00'; };
+    return st.exercises.filter(e => !e.archived).map((ex, i) => ({ ex, i, ...status(st, ex, today), last: lastDate(ex.id) }))
+      .sort((a, b) => rank[a.state] - rank[b.state] || GOALS[a.ex.goal].order - GOALS[b.ex.goal].order || (a.last < b.last ? -1 : a.last > b.last ? 1 : 0) || a.i - b.i);
+  };
+
+  /* ---------- Fortschritt ---------- */
+  const series = (st, ex, metric) => sessionsOf(st, ex.id).map(s => {
+    let v = null;
+    if (metric === 'e1') { const b = bestE1(ex, s.sets); v = b && b.e1; }
+    else if (metric === 'weight') v = Math.max(...s.sets.map(x => x.weight));
+    else if (metric === 'reps') v = Math.max(...s.sets.map(x => x.reps));
+    else if (metric === 'height') { const h = s.sets.map(x => x.height).filter(Boolean); v = h.length ? Math.max(...h) : null; }
+    else if (metric === 'sum') v = s.sets.reduce((a, x) => a + x.reps, 0);
+    return { date: s.date, v };
+  }).filter(p => p.v != null);
+
+  const stalled = (st, ex) => {
+    if (isQuality(ex.goal)) return false;
+    const s = series(st, ex, 'e1');
+    if (s.length < 6) return false;
+    return Math.max(...s.slice(-4).map(p => p.v)) <= Math.max(...s.slice(0, -4).map(p => p.v)) * 1.002;
+  };
+
+  /* ---------- Ränge (Spielwertung) ---------- */
+  const RANKS = [
+    { name: 'Bronze', at: 0 }, { name: 'Silber', at: 1000 }, { name: 'Gold', at: 3000 }, { name: 'Platin', at: 7000 },
+    { name: 'Diamant', at: 14000 }, { name: 'Master', at: 25000 }, { name: 'Gymmie', at: 40000 }
+  ];
+  const RP = { set: 10, dayMax: 200, week: 100, pb: 50, game: 40 };
+  const points = (st) => {
+    const by = Object.fromEntries(st.exercises.map(e => [e.id, e]));
+    const days = {}, trainDays = new Set();
+    let total = 0, pbs = 0;
+    for (const s of st.sets) if (by[s.exId] && !s.warm) { const d = days[s.date] = days[s.date] || {}; d[s.exId] = (d[s.exId] || 0) + 1; trainDays.add(s.date); }
+    const games = new Set((st.games || []).map(g => g.date));
+    for (const d of new Set([...Object.keys(days), ...games])) {
+      let p = 0;
+      for (const id in days[d] || {}) p += RP.set * Math.min(days[d][id], cfg(st, by[id]).sets);
+      if (games.has(d)) p += RP.game;
+      total += Math.min(p, RP.dayMax);
+    }
+    for (const g of games) trainDays.add(g);
+    const weeks = {};
+    for (const d of trainDays) weeks[weekStart(d)] = (weeks[weekStart(d)] || 0) + 1;
+    for (const w in weeks) if (weeks[w] >= 2) total += RP.week;
+    for (const ex of st.exercises) {
+      const seen = new Set(); let best = null;
+      for (const p of series(st, ex, ex.goal === 'jump' ? 'height' : 'e1')) {
+        if (best != null && p.v > best * 1.005) { const w = weekStart(p.date); if (!seen.has(w)) { seen.add(w); pbs++; total += RP.pb; } }
+        best = best == null ? p.v : Math.max(best, p.v);
+      }
+    }
+    return { total, pbs, weeks, days: trainDays.size };
+  };
+  const rankOf = total => {
+    let i = 0; while (i < RANKS.length - 1 && total >= RANKS[i + 1].at) i++;
+    const next = RANKS[i + 1] || null;
+    return { i, name: RANKS[i].name, next, frac: next ? (total - RANKS[i].at) / (next.at - RANKS[i].at) : 1 };
+  };
+  const streak = (st, today) => {
+    const w = points(st).weeks; let n = 0, cur = weekStart(today);
+    if ((w[cur] || 0) >= 2) n++;
+    for (let d = addDays(cur, -7); (w[d] || 0) >= 2; d = addDays(d, -7)) n++;
+    return n;
+  };
+  /* Kraftrang einer Übung: 1RM geteilt durch Körpergewicht (bzw. Sprunghöhe in cm) gegen eigene Stufen */
+  const exRank = (st, ex, today) => {
+    if (!ex.std || ex.std.length !== 6) return null;
+    let v, prov = false;
+    if (ex.goal === 'jump') { const s = series(st, ex, 'height'); if (!s.length) return null; v = Math.max(...s.map(p => p.v)); }
+    else { const e = estimate(st, ex, today), bw = bwAt(st, today); if (!e || !bw) return null; v = e.e1 / bw; prov = e.source === 'start'; }
+    let i = 0; while (i < 6 && v >= ex.std[i]) i++;
+    return { i, name: RANKS[i].name, v, next: i < 6 ? ex.std[i] : null, prov };
+  };
+
+  /* ---------- Daten prüfen (Laden und Import) ---------- */
+  const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 9);
+  const blank = () => ({ app: 'gymmie', version: 1, profile: { height: null, trainingAge: null, reach: null, volleyball: false, weights: [] }, exercises: [], sets: [], games: [], settings: { theme: 'dark', lastExport: null, rankSeen: 0, sound: true } });
+  const num = (v, a, b) => typeof v === 'number' && isFinite(v) && v >= a && v <= b ? v : null;
+  const str = (v, n) => typeof v === 'string' ? v.slice(0, n) : '';
+  const clean = raw => {
+    if (!raw || typeof raw !== 'object' || raw.app !== 'gymmie' || !Array.isArray(raw.exercises) || !Array.isArray(raw.sets)) throw new Error('Das ist keine Gymmie-Sicherung.');
+    if (raw.version > 1) throw new Error('Die Sicherung stammt aus einer neueren App-Version. Lade die App zuerst neu.');
+    const o = blank(), p = raw.profile || {};
+    let dropped = 0;
+    o.profile.height = num(p.height, 100, 250); o.profile.trainingAge = num(p.trainingAge, 0, 80); o.profile.reach = num(p.reach, 100, 350); o.profile.volleyball = !!p.volleyball;
+    o.profile.weights = (Array.isArray(p.weights) ? p.weights : []).filter(w => w && isDate(w.date) && num(w.kg, 20, 400)).map(w => ({ date: w.date, kg: w.kg }));
+    const ids = new Set();
+    for (const e of raw.exercises) {
+      const id = e && (str(e.id, 60)), name = e && str(e.name, 60).trim();
+      const mus = e && Array.isArray(e.muscles) ? e.muscles.filter(m => Object.hasOwn(MUSCLES, m)) : [];
+      if (!id || !name || ids.has(id) || !Object.hasOwn(GOALS, e.goal) || !mus.length) { dropped++; continue; }
+      ids.add(id);
+      const [lo, hi] = REP_LIMITS[e.goal];
+      o.exercises.push({
+        id, name, goal: e.goal, muscles: mus, secondary: (Array.isArray(e.secondary) ? e.secondary : []).filter(m => Object.hasOwn(MUSCLES, m) && !mus.includes(m)),
+        bwPct: num(e.bwPct, 0, 100) || 0, step: num(e.step, 0.25, 50) || 2.5,
+        baseline: (Array.isArray(e.baseline) ? e.baseline : []).filter(b => b && num(b.weight, -300, 1000) != null && num(b.reps, 1, 100)).slice(0, 5).map(b => ({ weight: b.weight, reps: b.reps, repsMax: num(b.repsMax, b.reps, 100), rir: num(b.rir, 0, 10) || 0 })),
+        baselineDate: isDate(e.baselineDate) ? e.baselineDate : null,
+        repMin: num(e.repMin, lo, hi), repMax: num(e.repMax, lo, hi), sets: num(e.sets, 1, 10), rest: num(e.rest, 15, 900),
+        std: Array.isArray(e.std) && e.std.length === 6 && e.std.every(x => num(x, 0, 1000) != null) ? e.std.slice() : null,
+        lib: str(e.lib, 40) || null, note: str(e.note, 300), archived: !!e.archived
+      });
+    }
+    const sid = new Set();
+    for (const s of raw.sets) {
+      const id = s && str(s.id, 60);
+      if (!id || sid.has(id) || !ids.has(s.exId) || !isDate(s.date) || !num(s.reps, 1, 500) || num(s.weight, -300, 1000) == null) { dropped++; continue; }
+      sid.add(id);
+      o.sets.push({ id, exId: s.exId, date: s.date, ts: num(s.ts, 0, 1e14) || 0, weight: s.weight, reps: s.reps, rir: num(s.rir, 0, 10), q: [0, 1, 2].includes(s.q) ? s.q : null, height: num(s.height, 1, 400), bw: num(s.bw, 0, 400) || 0, warm: !!s.warm });
+    }
+    const gid = new Set();
+    for (const g of Array.isArray(raw.games) ? raw.games : []) if (g && str(g.id, 60) && !gid.has(g.id) && isDate(g.date)) { gid.add(g.id); o.games.push({ id: str(g.id, 60), date: g.date }); }
+    const t = raw.settings || {};
+    o.settings = { theme: ['dark', 'light', 'auto'].includes(t.theme) ? t.theme : 'dark', lastExport: isDate(t.lastExport) ? t.lastExport : null, rankSeen: num(t.rankSeen, 0, 6) || 0, sound: t.sound !== false };
+    return { state: o, dropped };
+  };
+  /* Zusammenführen: Vorhandenes bleibt, Neues kommt dazu. */
+  const merge = (a, b) => {
+    const o = JSON.parse(JSON.stringify(a));
+    const add = (k) => { const have = new Set(o[k].map(x => x.id)); b[k].forEach(x => { if (!have.has(x.id)) o[k].push(x); }); };
+    add('exercises'); add('sets'); add('games');
+    const d = new Set(o.profile.weights.map(w => w.date));
+    b.profile.weights.forEach(w => { if (!d.has(w.date)) o.profile.weights.push(w); });
+    for (const k of ['height', 'trainingAge', 'reach']) if (o.profile[k] == null) o.profile[k] = b.profile[k];
+    return o;
+  };
+
+  const L = { GOALS, REP_LIMITS, MUSCLES, WEEK_SETS, WEEK_DAYS, RANKS, RP, isQuality, dstr, pdate, addDays, diffDays, weekStart, isDate, factor, maxReps, bwAt, share, setLoad, setE1, setsOf, sessionsOf, estimate, cfg, plan, status, queue, weekMuscles, series, stalled, points, rankOf, streak, exRank, uid, blank, clean, merge, nf, kgx, jumpCap, contactsOn, rnd };
+  root.L = L;
+  if (typeof module !== 'undefined' && module.exports) module.exports = L;
+})(typeof window !== 'undefined' ? window : globalThis);

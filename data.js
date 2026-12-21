@@ -1,0 +1,86 @@
+/* Übungsbibliothek, Regeln und Quellen */
+(function (root) {
+  'use strict';
+  // std = eigene Stufen für den Übungsrang (Silber … Gymmie). Spielwertung, keine Studie.
+  const LIB = [
+    { lib: 'pullup', name: 'Klimmzüge', goal: 'strength', muscles: ['lats'], secondary: ['biceps', 'upback'], bwPct: 100, step: 1.25, std: [1, 1.15, 1.35, 1.55, 1.75, 2], why: 'Grundübung für den Zug nach unten.' },
+    { lib: 'dip', name: 'Dips', goal: 'strength', muscles: ['chest'], secondary: ['triceps', 'fdelt'], bwPct: 100, step: 2.5, std: [1, 1.25, 1.5, 1.75, 2, 2.3], why: 'Grundübung für den Druck nach unten.' },
+    { lib: 'row', name: 'Rudern (Kabel oder Maschine)', goal: 'hyper', muscles: ['upback'], secondary: ['lats', 'biceps', 'rdelt'], bwPct: 0, step: 2.5, why: 'Waagrechtes Ziehen fehlt neben Klimmzügen und Dips meistens.' },
+    { lib: 'ohp', name: 'Schulterdrücken', goal: 'hyper', muscles: ['fdelt'], secondary: ['triceps', 'sdelt'], bwPct: 0, step: 2.5, std: [0.35, 0.5, 0.65, 0.8, 0.95, 1.1], why: 'Kraft über Kopf, auch für Block und Angriff.' },
+    { lib: 'bench', name: 'Bankdrücken', goal: 'hyper', muscles: ['chest'], secondary: ['triceps', 'fdelt'], bwPct: 0, step: 2.5, std: [0.5, 0.8, 1.1, 1.4, 1.7, 2], why: 'Mehr Brustsätze, ohne die Dips weiter zu belasten.' },
+    { lib: 'pulldown', name: 'Latzug', goal: 'hyper', muscles: ['lats'], secondary: ['biceps', 'upback'], bwPct: 0, step: 2.5, why: 'Mehr Rückensätze, wenn Klimmzüge zu schwer für das Zielvolumen sind.' },
+    { lib: 'latraise', name: 'Seitheben', goal: 'hyper', muscles: ['sdelt'], secondary: [], bwPct: 0, step: 1, why: 'Die seitliche Schulter bekommt bei Klimmzügen und Dips kaum Arbeit.' },
+    { lib: 'facepull', name: 'Face Pulls', goal: 'hyper', muscles: ['rdelt'], secondary: ['upback'], bwPct: 0, step: 2.5, why: 'Hintere Schulter als Gegengewicht zum Drücken.' },
+    { lib: 'curl', name: 'Bizeps-Curls', goal: 'hyper', muscles: ['biceps'], secondary: [], bwPct: 0, step: 1, why: 'Hilft beim Beugen der Arme im Klimmzug.' },
+    { lib: 'triext', name: 'Trizepsdrücken am Kabel', goal: 'hyper', muscles: ['triceps'], secondary: [], bwPct: 0, step: 2.5, why: 'Hilft beim Strecken der Arme in den Dips.' },
+    { lib: 'squat', name: 'Kniebeuge', goal: 'strength', muscles: ['quads', 'glutes'], secondary: ['core'], bwPct: 0, step: 2.5, vb: true, std: [0.75, 1.1, 1.5, 1.9, 2.25, 2.7], why: 'Kraftbasis für Beine und Sprünge.' },
+    { lib: 'bss', name: 'Bulgarische Kniebeuge', goal: 'hyper', muscles: ['quads', 'glutes'], secondary: [], bwPct: 0, step: 2, why: 'Einbeinig, gut gegen Seitenunterschiede. Wiederholungen pro Bein eintragen.' },
+    { lib: 'rdl', name: 'Rumänisches Kreuzheben', goal: 'hyper', muscles: ['hams', 'glutes'], secondary: ['upback'], bwPct: 0, step: 2.5, vb: true, std: [0.75, 1.1, 1.5, 1.9, 2.3, 2.7], why: 'Rückseite der Beine für Absprung und Landung.' },
+    { lib: 'legcurl', name: 'Beinbeuger', goal: 'hyper', muscles: ['hams'], secondary: [], bwPct: 0, step: 2.5, why: 'Direkte Arbeit für den hinteren Oberschenkel.' },
+    { lib: 'calf', name: 'Wadenheben', goal: 'hyper', muscles: ['calves'], secondary: [], bwPct: 0, step: 2.5, vb: true, why: 'Waden für Absprung und Landung.' },
+    { lib: 'legraise', name: 'Hängendes Beinheben', goal: 'hyper', muscles: ['core'], secondary: [], bwPct: 0, step: 1, why: 'Rumpf stabil halten, auch bei Zusatzgewicht am Gürtel. Ohne Zusatzgewicht 0 kg eintragen.' },
+    { lib: 'pushup', name: 'Liegestütze', goal: 'endurance', muscles: ['chest'], secondary: ['triceps', 'fdelt', 'core'], bwPct: 65, step: 2.5, why: 'Einfach überall machbar. Etwa 65 % vom Körpergewicht sind grob geschätzt.' },
+    { lib: 'extrot', name: 'Außenrotation am Kabel', goal: 'endurance', muscles: ['rdelt'], secondary: [], bwPct: 0, step: 1, vb: true, why: 'Kräftigt die Schulter-Außenrotatoren, die beim Schlagen abbremsen.' },
+    { lib: 'cmj', name: 'Sprung aus dem Stand', goal: 'jump', muscles: ['quads', 'glutes'], secondary: ['calves'], bwPct: 0, step: 2.5, vb: true, std: [30, 40, 50, 60, 70, 80], why: 'Kurz in die Knie, mit Armschwung maximal hoch. Auch dein Sprungtest: Höhe in cm eintragen.' },
+    { lib: 'boxjump', name: 'Box Jumps', goal: 'jump', muscles: ['quads', 'glutes'], secondary: ['calves'], bwPct: 0, step: 2.5, why: 'Maximal abspringen, weich auf der Box landen, heruntersteigen statt springen.' },
+    { lib: 'approach', name: 'Angriffssprung mit Anlauf', goal: 'jump', muscles: ['quads', 'glutes'], secondary: ['calves'], bwPct: 0, step: 2.5, vb: true, why: 'Stemmschritt wie im Spiel, volle Höhe, beidbeinig landen.' },
+    { lib: 'block', name: 'Blocksprung mit Seitschritt', goal: 'jump', muscles: ['quads', 'glutes'], secondary: ['calves'], bwPct: 0, step: 2.5, vb: true, why: 'Seitschritt, sofort hoch, Hände über das Netz.' },
+    { lib: 'pogo', name: 'Pogo-Sprünge', goal: 'jump', muscles: ['calves'], secondary: [], bwPct: 0, step: 2.5, why: 'Kurze, federnde Sprünge aus dem Sprunggelenk.' },
+    { lib: 'mbslam', name: 'Medizinball-Überkopfwurf', goal: 'jump', muscles: ['core'], secondary: ['lats'], bwPct: 0, step: 1, why: 'Schnell und kräftig werfen, ähnlich der Schlagbewegung. Zählt in der App wie Sprünge.' },
+    { lib: 'jumpsquat', name: 'Kniebeugensprung mit Gewicht', goal: 'power', muscles: ['quads', 'glutes'], secondary: ['calves'], bwPct: 0, step: 2.5, why: 'Leichtes Gewicht, maximal schnell. Startwert: dein schwerer Kniebeugensatz.' },
+    { lib: 'pushpress', name: 'Schwungdrücken', goal: 'power', muscles: ['fdelt'], secondary: ['triceps', 'quads'], bwPct: 0, step: 2.5, why: 'Kraft aus den Beinen schnell nach oben bringen.' }
+  ];
+
+  const EV = { study: 'Studienlage', mixed: 'Teils belegt', rule: 'Faustregel' };
+  const RULES = [
+    { t: 'Maximalkraft', items: [
+      { ev: 'study', h: 'Mind. 80 % vom 1RM', d: 'Schwerere Lasten bringen mehr Maximalkraft. Die App plant nie unter 80 %, außer beim Wiedereinstieg nach langer Pause.', s: ['acsm'] },
+      { ev: 'study', h: '2–3 Sätze, mind. 2× pro Woche', d: 'So empfiehlt es die ACSM 2026. Eine Obergrenze für die Häufigkeit nennt sie nicht.', s: ['acsm', 'pelland'] },
+      { ev: 'mixed', h: '3–5 Minuten Pause', d: 'Dein Wunschwert, voreingestellt sind 4 Minuten. Die ACSM 2026 fand für Kraft keinen klaren Unterschied zwischen unter und über 1 Minute. Eine frühere Übersicht rät Trainierten zu mehr als 2 Minuten; Untrainierten reichen dort 1–2 Minuten.', s: ['acsm', 'grgic'] },
+      { ev: 'study', h: 'Nicht bis zum Versagen', d: 'Training bis zum Versagen verbessert die Maximalkraft nicht zusätzlich.', s: ['acsm', 'robinson'] },
+      { ev: 'study', h: 'Wichtigste Übung zuerst', d: 'Übungen am Anfang der Einheit profitieren bei der Kraft am meisten. Danach sortiert die App.', s: ['acsm'] },
+      { ev: 'rule', h: '3–6 Wiederholungen mit 2 in Reserve', d: 'Folgt rechnerisch aus der 80-%-Grenze, ist aber kein eigener Studienwert.', s: [] } ] },
+    { t: 'Muskelaufbau', items: [
+      { ev: 'study', h: 'Mind. 10 Sätze pro Muskel und Woche', d: 'Mehr Sätze bringen mehr, aber mit abnehmendem Zusatznutzen.', s: ['acsm', 'pelland'] },
+      { ev: 'mixed', h: 'Mitarbeitende Muskeln zählen halb', d: 'Klimmzüge zählen für den Bizeps als halber Satz. In einer großen Auswertung passte diese Zählweise am besten zu den Daten. Die ACSM-Zahl selbst ist nicht so definiert.', s: ['pelland'] },
+      { ev: 'mixed', h: '1–3 Wiederholungen Reserve', d: 'Versagen ist nicht nötig, 2–3 in Reserve gelten laut ACSM als ausreichend. Eine andere Auswertung sieht etwas mehr Wachstum näher am Versagen. Ein exakter Zielwert ist nicht belegt.', s: ['acsm', 'robinson'] },
+      { ev: 'mixed', h: 'Pause etwa 2 Minuten', d: 'Über 60 Sekunden zeigt sich ein kleiner Vorteil, über 90 Sekunden kein klarer weiterer Nutzen.', s: ['singer'] },
+      { ev: 'rule', h: '6–12 Wiederholungen', d: 'Praktischer Bereich. Muskeln wachsen über eine große Spanne an Gewichten ähnlich gut.', s: ['acsm', 'schoenfeld'] } ] },
+    { t: 'Kraftausdauer', items: [
+      { ev: 'rule', h: 'Ab 15 Wiederholungen', d: 'Die ACSM 2026 hat zu wenig Daten für eine Empfehlung zu Last oder Umfang. Ein Vorteil leichter Lasten zeigt sich, wenn überhaupt, erst ab etwa 15 Wiederholungen.', s: ['acsm', 'schoenfeld'] },
+      { ev: 'rule', h: '3 Sätze, 75 Sekunden Pause, 2× pro Woche', d: 'Übliche Praxis, nicht durch die Quellen belegt.', s: [] } ] },
+    { t: 'Schnellkraft', items: [
+      { ev: 'study', h: '30–70 % vom 1RM, schnell nach oben', d: 'Mittlere Lasten und die Absicht, so schnell wie möglich zu bewegen, verbessern die Schnellkraft.', s: ['acsm'] },
+      { ev: 'study', h: 'Höchstens 24 Wiederholungen', d: 'Sätze mal Wiederholungen pro Übung und Einheit. Die App begrenzt das automatisch.', s: ['acsm'] },
+      { ev: 'rule', h: '2,5 Minuten Pause, Schluss bei Tempoverlust', d: 'Praxisregel, damit jede Wiederholung schnell bleibt.', s: [] } ] },
+    { t: 'Sprungkraft und Volleyball', items: [
+      { ev: 'study', h: 'Sprungtraining wirkt', d: '14 kontrollierte Studien mit Volleyballern: mittlerer bis großer Zuwachs bei der Sprunghöhe (Effekt 0,82).', s: ['ramirez'] },
+      { ev: 'mixed', h: '2× pro Woche, wenige Sprünge', d: 'Die meisten Programme liefen 2× pro Woche. Mehr Einheiten oder rund 160 statt 40 Sprünge pro Einheit brachten keinen klaren Vorteil.', s: ['ramirez'] },
+      { ev: 'mixed', h: 'Sprünge plus Krafttraining', d: 'Beides kombiniert verbessert den Sprung ähnlich wie Sprünge allein und zusätzlich deutlich die Maximalkraft.', s: ['wang'] },
+      { ev: 'rule', h: 'Höchstens 60, 80 oder 100 Sprünge pro Einheit', d: 'Je nach Trainingsalter (unter 1, unter 2, ab 2 Jahre). Volleyball am selben oder am Vortag zählt als Sprungbelastung.', s: [] },
+      { ev: 'rule', h: 'Schulter, Waden und Landung', d: 'Sinnvolle Ergänzung für Volleyballer. Dass solche Übungen Verletzungen verhindern, ist nicht gut belegt: Eine Übersicht von 2026 fand außer bei Rückenschmerzen keinen klaren Schutz.', s: ['correa'] } ] },
+    { t: 'So rechnet die App', items: [
+      { ev: 'rule', h: 'Geschätztes 1RM', d: 'Formel nach Brzycki bis 10 Wiederholungen, darüber nach Epley. Reserve wird zu den Wiederholungen addiert. Wie viele Wiederholungen jemand bei 80 % schafft, schwankt stark je nach Person und Übung. Über 12 Wiederholungen ist der Wert nur grob.', s: ['nuzzo'] },
+      { ev: 'mixed', h: 'Reserve ist geschätzt', d: 'Im Schnitt unterschätzen Leute um etwa eine Wiederholung, wie viele noch gehen.', s: ['halperin'] },
+      { ev: 'rule', h: 'Körpergewicht zählt voll', d: 'Bei Klimmzügen und Dips rechnet die App mit 100 % Körpergewicht plus Zusatz. Genau genommen bewegen sich Hände und Unterarme kaum mit, das fällt wenig ins Gewicht.', s: [] },
+      { ev: 'mixed', h: 'Erst Wiederholungen, dann Gewicht', d: 'Beides sind brauchbare Wege, sich zu steigern (8-Wochen-Studie, Beinübungen). Die genaue Schwelle in der App ist eine Faustregel. Ab 2 Jahren Trainingsalter musst du sie zweimal bestätigen.', s: ['plotkin'] },
+      { ev: 'rule', h: 'Ein Tag Abstand pro Muskel', d: 'Praktische Verteilung. Du kannst eine Übung jederzeit trotzdem antippen und trainieren.', s: [] },
+      { ev: 'rule', h: 'Ränge', d: 'Reine Motivation. Punkte und Stufen hat Gymmie festgelegt, sie stammen aus keiner Studie und unterscheiden nicht nach Alter oder Geschlecht.', s: [] } ] }
+  ];
+  const SOURCES = {
+    acsm: { a: 'Currier BS, D’Souza AC, Fiatarone Singh MA et al.', y: 2026, t: 'ACSM Position Stand: Resistance Training Prescription for Muscle Function, Hypertrophy, and Physical Performance in Healthy Adults: An Overview of Reviews', j: 'Med Sci Sports Exerc 58(4):851–872', u: 'https://doi.org/10.1249/MSS.0000000000003897', r: 'Volltext in Auszügen' },
+    pelland: { a: 'Pelland JC, Remmert JF, Robinson ZP, Hinson SR, Zourdos MC', y: 2025, t: 'The Resistance Training Dose Response: Meta-Regressions Exploring the Effects of Weekly Volume and Frequency on Muscle Hypertrophy and Strength Gains', j: 'Sports Med', u: 'https://doi.org/10.1007/s40279-025-02344-w', r: 'Zusammenfassung der Vorabversion' },
+    robinson: { a: 'Robinson ZP, Pelland JC, Remmert JF et al.', y: 2024, t: 'Exploring the Dose–Response Relationship Between Estimated Resistance Training Proximity to Failure, Strength Gain, and Muscle Hypertrophy', j: 'Sports Med 54(9):2209–2231', u: 'https://rke.abertay.ac.uk/en/publications/exploring-the-dose-response-relationship-between-estimated-resist/', r: 'Zusammenfassung' },
+    singer: { a: 'Singer A, Wolf M, Generoso L et al.', y: 2024, t: 'Give it a rest: a systematic review with Bayesian meta-analysis on the effect of inter-set rest interval duration on muscle hypertrophy', j: 'Front Sports Act Living 6:1429789', u: 'https://doi.org/10.3389/fspor.2024.1429789', r: 'Volltext in Auszügen' },
+    grgic: { a: 'Grgic J, Schoenfeld BJ et al.', y: 2018, t: 'Effects of Rest Interval Duration in Resistance Training on Measures of Muscular Strength: A Systematic Review', j: 'Sports Med 48(1):137–151', u: 'https://doi.org/10.1007/s40279-017-0788-x', r: 'Zusammenfassung' },
+    schoenfeld: { a: 'Schoenfeld BJ, Grgic J, Van Every DW, Plotkin DL', y: 2021, t: 'Loading Recommendations for Muscle Strength, Hypertrophy, and Local Endurance: A Re-Examination of the Repetition Continuum', j: 'Sports 9(2):32', u: 'https://doi.org/10.3390/sports9020032', r: 'Volltext in Auszügen' },
+    plotkin: { a: 'Plotkin D, Coleman M, Van Every D et al.', y: 2022, t: 'Progressive overload without progressing load? The effects of load or repetition progression on muscular adaptations', j: 'PeerJ 10:e14142', u: 'https://doi.org/10.7717/peerj.14142', r: 'Volltext in Auszügen' },
+    halperin: { a: 'Halperin I, Malleron T, Har-Nir I et al.', y: 2021, t: 'Accuracy in Predicting Repetitions to Task Failure in Resistance Exercise: A Scoping Review and Exploratory Meta-analysis', j: 'Sports Med 52:377–390', u: 'https://pure.solent.ac.uk/en/publications/accuracy-in-predicting-repetitions-to-task-failure-in-resistance-/', r: 'Zusammenfassung der Vorabversion' },
+    nuzzo: { a: 'Nuzzo JL, Pinto MD, Nosaka K, Steele J', y: 2023, t: 'Maximal Number of Repetitions at Percentages of the One Repetition Maximum: A Meta-Regression and Moderator Analysis', j: 'Sports Med 54(2):303–321', u: 'https://doi.org/10.1007/s40279-023-01937-7', r: 'Volltext in Auszügen' },
+    ramirez: { a: 'Ramirez-Campillo R, Andrade DC, Nikolaidis PT et al.', y: 2020, t: 'Effects of Plyometric Jump Training on Vertical Jump Height of Volleyball Players: A Systematic Review with Meta-Analysis of Randomized-Controlled Trial', j: 'J Sports Sci Med 19(3):489–499', u: 'https://pmc.ncbi.nlm.nih.gov/articles/PMC7429440', r: 'Volltext in Auszügen' },
+    wang: { a: 'Wang X, Lv C, Qin X, Ji S, Dong D', y: 2023, t: 'Effectiveness of plyometric training vs. complex training on the explosive power of lower limbs: A Systematic review', j: 'Front Physiol 13:1061110', u: 'https://doi.org/10.3389/fphys.2022.1061110', r: 'Volltext in Auszügen' },
+    correa: { a: 'Corrêa FG, Figueiredo RCC, Xavier DM et al.', y: 2026, t: 'Prevention of musculoskeletal injuries in volleyball athletes: a systematic review of randomized controlled trials', j: 'Fisioter Pesqui 33:e24001426', u: 'https://revistas.usp.br/fpusp/en/article/view/251673', r: 'Zusammenfassung' }
+  };
+  root.D = { LIB, RULES, SOURCES, EV, CHECKED: '21.12.2026' };
+  if (typeof module !== 'undefined' && module.exports) module.exports = root.D;
+})(typeof window !== 'undefined' ? window : globalThis);
