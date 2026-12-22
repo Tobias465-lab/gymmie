@@ -13,7 +13,7 @@
   const Q = ['Müde', 'Mittel', 'Explosiv'];
 
   /* ---------- Speicher ---------- */
-  let st, social = null, broken = false;
+  let st, koerper = null, social = null, broken = false;
   const load = () => {
     let raw = null;
     try { raw = localStorage.getItem(KEY); } catch (e) { broken = true; }
@@ -487,13 +487,14 @@
     const S = L.dayStreak(st, t), list = st.exercises.filter(e => st.sets.some(s => s.exId === e.id));
     const used = new Set(st.exercises.filter(e => !e.archived && !L.isQuality(e.goal)).flatMap(e => [...e.muscles, ...e.secondary]));
     let html = `<div class="head"><h1>Fortschritt</h1></div><div class="stats"><div><b>${S.n}</b><span>Tagesserie</span></div><div><b>${S.best}</b><span>Beste Serie</span></div><div><b>${pts.pbs}</b><span>${pts.pbs === 1 ? 'Bestwert' : 'Bestwerte'}</span></div></div>`;
+    html += koerper.card();
     const top = L.weekSets(st, t), wrow = x => row('prog', x.ex.id, x.ex.name, x.n + (x.n === 1 ? ' Satz' : ' Sätze'));
     html += `${!list.length ? '' : '<h2>Diese Woche</h2>' + (top.length ? menu(top.slice(0, 5).map(wrow)) + (top.length > 5 ? fold('p-week', 'Weitere Übungen', String(top.length - 5), menu(top.slice(5).map(wrow))) : '') : '<p class="mute">Noch keine Sätze.</p>')}`;
     if (list.length) {
       if (!list.some(e => e.id === ui.prog)) ui.prog = list[0].id;
       const e = ex(ui.prog), ms = e.goal === 'jump' ? ['height', 'reps', 'sum'] : e.goal === 'power' ? ['weight', 'reps'] : ['e1', 'weight', 'reps'];
       if (!ms.includes(ui.metric)) ui.metric = e.goal === 'endurance' ? 'reps' : ms[0];
-      const all = L.series(st, e, ui.metric), s = ui.range ? all.filter(p => L.diffDays(p.date, t) <= ui.range) : all, r = L.exRank(st, e, t), u = METRICS[ui.metric][1];
+      const all = L.series(st, e, ui.metric), s = ui.range ? all.filter(p => L.diffDays(p.date, t) <= ui.range) : all, r = e.goal === 'jump' ? L.exRank(st, e, t) : Koerper.exRank(st, e, t), u = METRICS[ui.metric][1];
       const delta = s.length > 1 ? s[s.length - 1].v - s[0].v : null;
       const chips = `<span class="lab">Wert</span><div class="chips">${ms.map(m => `<button data-a="metric" data-v="${m}" aria-pressed="${ui.metric === m}">${METRICS[m][0]}</button>`).join('')}</div><span class="lab" style="margin-top:14px">Zeitraum</span><div class="chips">${[[30, '30 Tage'], [90, '90 Tage'], [365, '1 Jahr'], [0, 'Alles']].map(([v, n]) => `<button data-a="range" data-v="${v}" aria-pressed="${ui.range === v}">${n}</button>`).join('')}</div>`;
       html += `<h2 id="p-ex">Verlauf</h2><label class="f" style="margin:0"><span>Übung</span><select data-c="prog">${list.map(x => `<option value="${esc(x.id)}" ${x.id === e.id ? 'selected' : ''}>${esc(x.name)}</option>`).join('')}</select></label>
@@ -502,7 +503,7 @@
         ${e.goal === 'jump' && st.profile.reach && ui.metric === 'height' && s.length ? `<p>Reichhöhe im Sprung: ${nf(Math.round(st.profile.reach + Math.max(...s.map(p => p.v))))} cm</p>` : ''}</div>`;
       const ses = L.sessionsOf({ sets: st.sets.map(s => ({ ...s, warm: false })) }, e.id).reverse().slice(0, 8);
       html += '<div style="margin-top:12px">' + fold('p-view', 'Ansicht ändern', '', chips + (ui.metric === 'e1' ? `<p class="small mute" style="margin-top:12px">Maximalkraft ist das Gewicht, das du genau einmal schaffst (1RM)${L.share(e) ? ', hier mit Körpergewicht' : ''}.</p>` : '') + (s.length ? `<table style="margin-top:12px"><tr><th>Datum</th><th>${METRICS[ui.metric][0]}</th></tr>${s.slice().reverse().map(p => `<tr><td>${dlong(p.date)}</td><td>${nf(Math.round(p.v * 10) / 10)} ${u}</td></tr>`).join('')}</table>` : '')) +
-        (r ? fold('p-rank', 'Rang dieser Übung', r.name, `<p class="small">${e.goal === 'jump' ? 'Beste Höhe ' + nf(r.v) + ' cm' : 'Deine Maximalkraft ist ' + nf(r.v) + '-mal dein Körpergewicht'}${r.prov ? ' (vorläufig)' : ''}${r.next ? '. Nächste Stufe ab ' + nf(r.next) + (e.goal === 'jump' ? ' cm' : '-mal') : ''}.</p>`) : '') +
+        (r ? fold('p-rank', 'Rang dieser Übung', r.name, `<p class="small">${e.goal === 'jump' ? 'Beste Höhe ' + nf(r.v) + ' cm' : r.reps ? 'Dein bester Satz hat ' + nf(r.v) + ' Wiederholungen' : 'Deine Maximalkraft ist ' + nf(r.v) + '-mal dein Körpergewicht'}${r.prov ? ' (vorläufig)' : ''}${r.next ? '. Nächste Stufe ab ' + nf(r.next) + (e.goal === 'jump' ? ' cm' : r.reps ? ' Wiederholungen' : '-mal') : ''}.</p>`) : '') +
         fold('p-ses', 'Letzte Einheiten', dlong(ses[0].date), ses.map(x => `<h3 class="sec">${dlong(x.date)}</h3>${x.sets.map(s => setRow(e, st.sets.find(o => o.id === s.id))).join('')}`).join('')) + '</div>';
     } else html += `<div class="card" style="margin-top:14px"><p>Hier siehst du deinen Verlauf, sobald du den ersten Satz eingetragen hast.</p></div>`;
     const bw = L.bwAt(st, t), ms_ = Object.keys(MUSCLES).filter(m => used.has(m)).sort((x, y) => wk[y].sets - wk[x].sets), big = ms_.filter(m => !L.HELP.has(m)), small = ms_.filter(m => L.HELP.has(m));
@@ -632,12 +633,12 @@
 
   /* ---------- Rahmen ---------- */
   const TABS = { ...{ heute: ['Heute', '<path d="M4 11l8-7 8 7v9H4zM10 20v-6h4v6"/>', vHeute], plan: ['Plan', '<path d="M4 6h16v14H4zM4 10h16M8 3v4M16 3v4"/>', vPlan], fortschritt: ['Fortschritt', '<path d="M3 17l6-6 4 4 8-9M15 6h6v6"/>', vFortschritt] }, ...(MOVED || !/^https?:$/.test(location.protocol) ? {} : { freunde: ['Freunde', '<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c0-3.5 2.9-6 6.5-6s6.5 2.5 6.5 6M15.5 4.800a3.5 3.5 0 0 1 0 6.400M18 14.500c2.200.8 3.5 2.800 3.5 5.500"/>', () => social.view()] }), profil: ['Profil', '<circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 3.5-7 8-7s8 3 8 7"/>', vProfil] };
-  const VIEWS = { ...Object.fromEntries(Object.entries(TABS).map(([k, v]) => [k, v[2]])), wissen: vWissen };
+  const VIEWS = { ...Object.fromEntries(Object.entries(TABS).map(([k, v]) => [k, v[2]])), wissen: vWissen, koerper: () => koerper.view() };
   const theme = () => { const t = st.settings.theme, d = t === 'auto' ? (matchMedia('(prefers-color-scheme:light)').matches ? 'light' : 'dark') : t; document.documentElement.dataset.theme = d; $('meta[name=theme-color]').content = d === 'light' ? '#eef1f8' : '#0b1020'; };
   matchMedia('(prefers-color-scheme:light)').addEventListener('change', theme);
   function render(top) {
     const nav = $('#nav'); nav.hidden = !ready();
-    nav.innerHTML = Object.entries(TABS).map(([k, [n, i]]) => `<button data-a="tab" data-v="${k}" ${ui.tab === k || (k === 'profil' && ui.tab === 'wissen') ? 'aria-current="page"' : ''}><svg viewBox="0 0 24 24" aria-hidden="true">${i}</svg>${n}${k === 'freunde' && social && social.news() ? `<i class="dot" aria-label="${social.news()} neue Anfragen"></i>` : ''}</button>`).join('');
+    nav.innerHTML = Object.entries(TABS).map(([k, [n, i]]) => `<button data-a="tab" data-v="${k}" ${ui.tab === k || (k === 'profil' && ui.tab === 'wissen') || (k === 'fortschritt' && ui.tab === 'koerper') ? 'aria-current="page"' : ''}><svg viewBox="0 0 24 24" aria-hidden="true">${i}</svg>${n}${k === 'freunde' && social && social.news() ? `<i class="dot" aria-label="${social.news()} neue Anfragen"></i>` : ''}</button>`).join('');
     $('#view').innerHTML = ready() ? VIEWS[ui.tab]() : vStart();
     if (ready() && ui.tab === 'fortschritt') charts();
     if (top) scrollTo(0, 0);
@@ -764,6 +765,8 @@
   }
   document.addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.matches('input') && !e.target.form) e.target.blur(); });
 
+  koerper = Koerper.create({ $, esc, nf, head, row, menu, fold, openSheet, closeSheet, toast, rankImg, today, dlong, ex, save, state: () => st, render: () => render(), open: () => A.tab('koerper'), friends: () => social ? social.friends() : [], sharesMuscles: () => !!social && social.shares('muscles') });
+  Object.assign(A, koerper.actions);
   if (TABS.freunde) { social = Social.create({ $, esc, nf, head, openSheet, closeSheet, toast, rankImg, today, dlong, weekCard, menu, row, fold, photo: (d, on) => setDay(d, r => { if (on) r.foto = true; else delete r.foto; }), state: () => st, render: () => render(), visible: () => ui.tab === 'freunde' && !sheet.open || !!social.news() }); Object.assign(A, social.actions); }
   food = Food.create({ $, esc, nf, head, row, menu, fold, openSheet, closeSheet, toast, parse, r1, sheet, dayToggle, gdate, setDay, protSheet, basics: D.FOODS, uid: L.uid, save, state: () => st, energy: L.energy, KCAL: L.KCAL, days: () => st.plan ? st.plan.filter(d => d.items.length || d.vb).length : 0, profile: () => { render(); profView('goals'); }, goal: d => L.proteinGoal(st, d), kg: d => L.bwAt(st, d) });
   Object.assign(A, food.actions);

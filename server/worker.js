@@ -1,11 +1,11 @@
 // Gymmie-Server auf Cloudflare Workers mit D1. Zuständig nur für /api/*, die App selbst sind statische Dateien.
 // Das Passwort verlässt das Gerät nie: Die App schickt einen daraus abgeleiteten Schlüssel (PBKDF2, siehe social.js).
 
-export const FIELDS = ['rank', 'streak', 'training', 'bests', 'sleep', 'protein', 'weight'];
+export const FIELDS = ['rank', 'streak', 'training', 'bests', 'muscles', 'sleep', 'protein', 'weight'];
 // Fotos liegen in einer eigenen Tabelle, die Freigabe läuft aber über dieselben Einstellungen.
 const VIS = [...FIELDS, 'photo', 'food'];
 const TABLE = { gym: 'photos', food: 'meals' }, kindOf = b => b.kind === 'food' ? 'food' : 'gym';
-const DEFAULT_VIS = { rank: true, streak: true, training: false, bests: false, sleep: false, protein: false, weight: false, photo: true, food: true };
+const DEFAULT_VIS = { rank: true, streak: true, training: false, bests: false, muscles: false, sleep: false, protein: false, weight: false, photo: true, food: true };
 // Neue Konten der aktuellen App: alles vorausgewählt. Die App zeigt die Liste vor jeder Anfrage und jeder Annahme.
 const OPEN_VIS = Object.fromEntries(VIS.map(f => [f, true]));
 const NAME = /^[\p{L}\p{N}_.-]{3,20}$/u, AUTH = /^[A-Za-z0-9_-]{43}$/, ID = /^[a-f0-9]{24}$/, DATE = /^\d{4}-\d{2}-\d{2}$/;
@@ -58,11 +58,14 @@ async function limit(db, key, max, ms) {
 const num = (v, min, max) => typeof v === 'number' && isFinite(v) && v >= min && v <= max ? Math.round(v * 100) / 100 : null;
 const day = v => typeof v === 'string' && DATE.test(v) ? v : null;
 const text = (v, n) => typeof v === 'string' ? v.replace(/[\u0000-\u001f\u007f\u200b-\u200f\u202a-\u202e\u2066-\u2069]/g, '').trim().slice(0, n) : '';
+// Muskelränge: m = Stufe je Muskel von 0 bis 7, a = nur geschätzt
+const MUSCLE = /^[a-z]{2,12}$/;
 const READ = {
   rank: d => { const total = num(d.total, 0, 1e7), week = num(d.week, 0, 1e5), start = day(d.start); const prev = num(d.prev, 0, 1e5); return total != null && week != null && start ? { total, week, start, ...(prev != null ? { prev } : {}) } : null; },
   streak: d => { const n = num(d.n, 0, 1e5), date = day(d.date); return n != null && date ? { n, date } : null; },
   training: d => { const n = num(d.n, 0, 7), start = day(d.start), last = day(d.last); return n != null && start ? { n, start, last } : null; },
   bests: d => { const l = Array.isArray(d) ? d.slice(0, 20).map(b => b && ({ name: text(b.name, 60), v: text(b.v, 40) })).filter(b => b && b.name && b.v) : []; return l.length ? l : null; },
+  muscles: d => { const m = {}; for (const k of Object.keys(d.m && typeof d.m === 'object' ? d.m : {}).slice(0, 30)) { const v = num(d.m[k], 0, 7); if (MUSCLE.test(k) && v != null) m[k] = v; } return Object.keys(m).length ? { m, a: (Array.isArray(d.a) ? d.a : []).filter(k => typeof k === 'string' && Object.hasOwn(m, k)).slice(0, 30) } : null; },
   sleep: d => { const avg = num(d.avg, 0, 24); return avg != null ? { avg } : null; },
   protein: d => { const avg = num(d.avg, 0, 1000); return avg != null ? { avg } : null; },
   weight: d => { const kg = num(d.kg, 20, 400); return kg != null ? { kg } : null; }

@@ -623,6 +623,8 @@
     const o = blank(), p = raw.profile || {};
     let dropped = 0;
     o.profile.height = num(p.height, 100, 250); o.profile.trainingAge = num(p.trainingAge, 0, 80); o.profile.reach = num(p.reach, 100, 350); o.profile.volleyball = !!p.volleyball;
+    // Freiwillig, für faire Muskelränge: Geschlecht und Geburtsjahr
+    o.profile.sex = ['m', 'w'].includes(p.sex) ? p.sex : null; o.profile.born = Number.isInteger(p.born) ? num(p.born, 1900, 2100) : null;
     o.profile.weights = (Array.isArray(p.weights) ? p.weights : []).filter(w => w && isDate(w.date) && num(w.kg, 20, 400)).map(w => ({ date: w.date, kg: w.kg }));
     const ids = new Set();
     for (const e of raw.exercises) {
@@ -642,6 +644,7 @@
         std: Array.isArray(e.std) && e.std.length === 6 && e.std.every(x => num(x, 0, 1000) != null) ? e.std.slice() : null,
         lib: str(e.lib, 40) || null, note: str(e.note, 300), archived: !!e.archived
       });
+      if (e.per === 'one' || e.per === 'both') o.exercises[o.exercises.length - 1].per = e.per; // eine Kurzhantel oder Gesamtgewicht eingetragen
     }
     const sid = new Set();
     for (const s of raw.sets) {
@@ -689,7 +692,7 @@
     // Sockel der alten Punkte: der frühere Umstieg gilt, bei gleichem der höhere.
     const x = o.settings, y = b.settings;
     if (y.from && (!x.from || y.from < x.from || (y.from === x.from && y.base > x.base))) { x.from = y.from; x.base = y.base; }
-    for (const k of ['height', 'trainingAge', 'reach']) if (o.profile[k] == null) o.profile[k] = b.profile[k];
+    for (const k of ['height', 'trainingAge', 'reach', 'sex', 'born']) if (o.profile[k] == null) o.profile[k] = b.profile[k];
     return o;
   };
 

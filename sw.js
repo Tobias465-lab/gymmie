@@ -1,12 +1,12 @@
 const VERSION = 21; // Bei jeder Änderung an der App um 1 erhöhen, sonst behalten Handys die alte Fassung.
 const PREFIX = 'gymmie-app-';
 const CACHE = PREFIX + VERSION;
-const FILES = ['./', 'style.css', 'logic.js', 'data.js', 'social.js', 'food.js', 'app.js', 'manifest.webmanifest',
+const FILES = ['./', 'style.css', 'logic.js', 'data.js', 'koerper.js', 'social.js', 'food.js', 'app.js', 'manifest.webmanifest',
   'barlow-600.woff2', 'barlow-700.woff2', 'icon-192.png', 'icon-512.png', 'icon-maskable-512.png', 'apple-touch-icon.png',
   'rang-1-bronze.png', 'rang-2-silber.png', 'rang-3-gold.png', 'rang-4-platin.png', 'rang-5-diamant.png', 'rang-6-master.png', 'rang-7-gymmie.png'];
 
 // Prüfsummen, erzeugt mit: node server/pruefsummen.mjs
-const HASH = { './': '3f624fd4116cf2da', 'style.css': '0653b8cba0bff40c', 'logic.js': '74ae86b88233c835', 'data.js': 'd3038564341fb3d1', 'social.js': '9e2f6ab7278e9473', 'food.js': 'd4655db68801d818', 'app.js': 'ab76a85e1230708e' };
+const HASH = { './': 'dceed83073d29c82', 'style.css': 'd42b863c0daf8016', 'logic.js': '8ed96d5b6dbeb753', 'data.js': 'b3c711c1ec68a4fa', 'koerper.js': 'af505bb40e5e5695', 'social.js': 'c15b1da6d68d05be', 'food.js': 'd4655db68801d818', 'app.js': '0711cd2e211b44eb' };
 
 self.addEventListener('install', e => e.waitUntil(
   // Die Versionsnummer in der Adresse umgeht alte Kopien im Zwischenspeicher des Servers.

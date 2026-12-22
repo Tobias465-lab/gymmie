@@ -1,7 +1,7 @@
 /* Übungsbibliothek, Regeln und Quellen */
 (function (root) {
   'use strict';
-  // std = eigene Stufen für den Übungsrang (Silber … Gymmie). Spielwertung, keine Studie.
+  // std = eigene Stufen für den Übungsrang (Silber … Gymmie). Spielwertung, keine Studie. Für Kraftübungen gelten die Werte in koerper.js.
   const LIB = [
     { lib: 'pullup', name: 'Klimmzüge', goal: 'strength', muscles: ['lats'], secondary: ['biceps', 'upback'], bwPct: 100, step: 1.25, std: [1, 1.15, 1.35, 1.55, 1.75, 2], why: 'Grundübung für den Zug nach unten.' },
     { lib: 'dip', name: 'Dips', goal: 'strength', muscles: ['chest'], secondary: ['triceps', 'fdelt'], bwPct: 100, step: 2.5, std: [1, 1.25, 1.5, 1.75, 2, 2.3], why: 'Grundübung für den Druck nach unten.' },
@@ -187,7 +187,13 @@
       { ev: 'rule', h: 'Körpergewicht zählt voll', d: 'Bei Klimmzügen und Dips rechnet die App mit 100 % Körpergewicht plus Zusatz. Genau genommen bewegen sich Hände und Unterarme kaum mit, das fällt wenig ins Gewicht.', s: [] },
       { ev: 'mixed', h: 'Erst Wiederholungen, dann Gewicht', d: 'Beides sind brauchbare Wege, sich zu steigern (8-Wochen-Studie, Beinübungen). Die genaue Schwelle in der App ist eine Faustregel. Ab 2 Jahren Trainingsalter musst du sie zweimal bestätigen.', s: ['plotkin'] },
       { ev: 'rule', h: 'Ein Tag Abstand pro Muskel', d: 'Praktische Verteilung. Du kannst eine Übung jederzeit trotzdem antippen und trainieren.', s: [] },
-      { ev: 'rule', h: 'Ränge und Wochenpunkte', d: 'Reine Motivation. Punkte und Stufen hat Gymmie festgelegt, sie stammen aus keiner Studie und unterscheiden nicht nach Alter oder Geschlecht.', s: [] } ] }
+      { ev: 'rule', h: 'Ränge und Wochenpunkte', d: 'Reine Motivation. Punkte und Stufen für deinen Rang hat Gymmie festgelegt, sie stammen aus keiner Studie und unterscheiden nicht nach Alter oder Geschlecht.', s: [] } ] },
+    { t: 'Muskelränge', items: [
+      { ev: 'study', h: 'Höchste Stufe', d: 'Bankdrücken, Kniebeuge und Kreuzheben: Gymmie entspricht etwa den besten 10 % der 18- bis 35-Jährigen aus 809.986 Wettkampf-Ergebnissen ohne Hilfsausrüstung. Männer heben dort 1,95-, 2,83- und 3,25-mal ihr Körpergewicht, Frauen 1,35-, 2,26- und 2,66-mal.', s: ['vdhoek'] },
+      { ev: 'mixed', h: 'Körpergewicht', d: 'Schwerere Menschen sind stärker, aber nicht im gleichen Maß. Gymmie rechnet mit Körpergewicht hoch 2/3. Das passt für schlanke Menschen, bei höherem Körperfett ist es ungenauer.', s: ['folland'] },
+      { ev: 'mixed', h: 'Geschlecht', d: 'Der Kraftunterschied ist am Oberkörper größer als an den Beinen. Deshalb gibt es zwei Werte, abgeleitet aus den Wettkampf-Ergebnissen.', s: ['nuzzosex', 'vdhoek'] },
+      { ev: 'mixed', h: 'Alter', d: 'Die Kraft ist mit etwa 18 bis 35 Jahren am höchsten und sinkt danach. Die genaue Kurve und die Werte für Jugendliche hat Gymmie vereinfacht festgelegt.', s: ['vdhoek', 'huebner'] },
+      { ev: 'rule', h: 'Alle anderen Übungen und Stufen', d: 'Festlegung der App. Maschinen und Kabel sind je nach Studio anders schwer, deshalb steht dort „geschätzt“. Ein Rang misst Kraft in einer Übung, nicht den Muskel selbst.', s: [] } ] }
   ];
   const SOURCES = {
     acsm: { a: 'Currier BS, D’Souza AC, Fiatarone Singh MA et al.', y: 2026, t: 'ACSM Position Stand: Resistance Training Prescription for Muscle Function, Hypertrophy, and Physical Performance in Healthy Adults: An Overview of Reviews', j: 'Med Sci Sports Exerc 58(4):851–872', u: 'https://doi.org/10.1249/MSS.0000000000003897', r: 'Volltext in Auszügen' },
@@ -225,6 +231,10 @@
     morton: { a: 'Morton RW, Murphy KT, McKellar SR et al.', y: 2018, t: 'A systematic review, meta-analysis and meta-regression of the effect of protein supplementation on resistance training-induced gains in muscle mass and strength in healthy adults', j: 'Br J Sports Med 52(6):376–384', u: 'https://doi.org/10.1136/bjsports-2017-097608', r: 'Volltext in Auszügen' },
     nunes: { a: 'Nunes EA, Colenso-Semple L, McKellar SR et al.', y: 2022, t: 'Systematic review and meta-analysis of protein intake to support muscle mass and function in healthy adults', j: 'J Cachexia Sarcopenia Muscle 13(2):795–810', u: 'https://doi.org/10.1002/jcsm.12922', r: 'Volltext in Auszügen' },
     watson: { a: 'Watson NF, Badr MS, Belenky G et al.', y: 2015, t: 'Recommended Amount of Sleep for a Healthy Adult: A Joint Consensus Statement of the American Academy of Sleep Medicine and Sleep Research Society', j: 'Sleep 38(6):843–844', u: 'https://doi.org/10.5665/sleep.4716', r: 'Volltext' },
+    vdhoek: { a: 'van den Hoek DJ, Beaumont PL, van den Hoek AK et al.', y: 2024, t: 'Normative data for the squat, bench press and deadlift exercises in powerlifting: Data from 809,986 competition entries', j: 'J Sci Med Sport 27(10):734–742', u: 'https://doi.org/10.1016/j.jsams.2024.07.005', r: 'Zusammenfassung' },
+    folland: { a: 'Folland JP, Mc Cauley TM, Williams AG', y: 2008, t: 'Allometric scaling of strength measurements to body size', j: 'Eur J Appl Physiol 102(6):739–745', u: 'https://doi.org/10.1007/s00421-007-0654-x', r: 'Zusammenfassung' },
+    nuzzosex: { a: 'Nuzzo JL', y: 2023, t: 'Narrative Review of Sex Differences in Muscle Strength, Endurance, Activation, Size, Fiber Type, and Strength Training Participation Rates, Preferences, Motivations, Injuries, and Neuromuscular Adaptations', j: 'J Strength Cond Res 37(2):494–536', u: 'https://doi.org/10.1519/JSC.0000000000004329', r: 'Zusammenfassung' },
+    huebner: { a: 'Huebner M, Meltzer DE, Perperoglou A', y: 2019, t: 'Age-associated Performance Decline and Sex Differences in Olympic Weightlifting', j: 'Med Sci Sports Exerc 51(11):2302–2308', u: 'https://doi.org/10.1249/MSS.0000000000002037', r: 'Volltext in Auszügen' },
     walsh: { a: 'Walsh NP et al.', y: 2021, t: 'Sleep and the athlete: narrative review and 2021 expert consensus recommendations', j: 'Br J Sports Med', u: 'https://bjsm.bmj.com/node/121079', r: 'Volltext in Auszügen' }
   };
   /* Einfache Lebensmittel, gerundete ungefähre Werte je 100 g: Name, Protein, kcal, übliche Menge in g, Einheit, andere Namen, Kohlenhydrate, Fett, Ballaststoffe, zählt als Obst oder Gemüse */

@@ -181,3 +181,11 @@ details.meter>summary{display:block;min-height:0;font-weight:400;color:inherit}d
 @media(max-width:350px){.tiles{gap:8px}.tiles span{font-size:11.5px}}
 .tiles .txt{min-height:28px;font-size:13px;text-align:left;padding:0}
 .tiles .nm{min-height:28px;display:flex!important;align-items:center;margin-top:0!important}
+/* Körperansicht: Rangfarben passend zu den Abzeichen */
+:root{--skin:#232d4b;--kf0:#3d4a70;--r0:#b9703f;--r1:#bcc5d2;--r2:#f0b71c;--r3:#45c3ad;--r4:#4a8dff;--r5:#a56bf2;--r6:#ff5fa2}
+:root[data-theme=light]{--skin:#dde4f2;--kf0:#bcc7dd;--r0:#a8602f;--r1:#7f8a9c;--r2:#dfa100;--r3:#1c9c86;--r4:#2563d9;--r5:#8a45e0;--r6:#d6266f}
+.kf{display:block;width:100%;max-height:calc(64vh/var(--z,1))}.kf .skin{fill:var(--skin)}.kf .mu{stroke:var(--skin);stroke-width:.8}.kf [data-a]{cursor:pointer}
+.kcard{display:flex;align-items:center;gap:12px;width:100%;margin-top:10px}.kcard .grow{flex:1;min-width:0}.kcard b{display:block;font:700 22px/1.2 var(--num)}.kcard .kf{width:112px;flex:none}
+.kleg{display:flex;flex-wrap:wrap;justify-content:center;gap:4px 12px;margin-top:12px;font-size:13px;color:var(--mute)}.kleg span{display:inline-flex;align-items:center;gap:5px}.kleg i{width:11px;height:11px;border-radius:50%}
+.kleg .str{background:repeating-linear-gradient(45deg,var(--ink) 0 2px,var(--kf0) 2px 4px)}
+.stats p{font-weight:650;margin-top:3px}.kcmp td:last-child,.kcmp th:last-child{text-align:left}.kcmp .win{font-weight:700;color:var(--good)}

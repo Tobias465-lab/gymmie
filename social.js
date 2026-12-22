@@ -5,7 +5,7 @@
   // [Schlüssel, Name, Erklärung]
   const FIELDS = [
     ['rank', 'Rang und Punkte', 'Gesamt und diese Woche'], ['streak', 'Tagesserie', 'Wie viele Tage in Folge'], ['training', 'Trainingstage', 'Anzahl diese Woche und letztes Training'],
-    ['bests', 'Bestwerte', 'Bester Satz je Übung, mit Übungsnamen'], ['sleep', 'Schlaf', 'Durchschnitt der letzten 7 Tage'], ['protein', 'Protein', 'Durchschnitt der letzten 7 Tage'], ['weight', 'Körpergewicht', 'Dein aktueller Eintrag'], ['photo', 'Gym-Fotos', 'Die Fotos der letzten 7 Tage'], ['food', 'Essensfotos', 'Die Fotos der letzten 7 Tage']
+    ['bests', 'Bestwerte', 'Bester Satz je Übung, mit Übungsnamen'], ['muscles', 'Muskelränge', 'Dein Rang für jeden Muskel, ohne Gewichte'], ['sleep', 'Schlaf', 'Durchschnitt der letzten 7 Tage'], ['protein', 'Protein', 'Durchschnitt der letzten 7 Tage'], ['weight', 'Körpergewicht', 'Dein aktueller Eintrag'], ['photo', 'Gym-Fotos', 'Die Fotos der letzten 7 Tage'], ['food', 'Essensfotos', 'Die Fotos der letzten 7 Tage']
   ];
 
   /* ---------- Was Freunde sehen können, aus den Daten am Gerät ---------- */
@@ -23,6 +23,7 @@
       }
       return b && { name: e.name, v: e.goal === 'jump' ? L.nf(b.height) + ' cm' : L.kgx(e, b.weight) + ' × ' + b.reps, n: L.setsOf(st, e.id).length };
     }).filter(Boolean).sort((a, b) => b.n - a.n).slice(0, 20).map(({ name, v }) => ({ name, v }));
+    o.muscles = Koerper.share(st, today);
     const avg = k => { const l = []; for (let i = 0; i < 7; i++) { const r = st.days[L.addDays(today, -i)]; if (r && r[k] != null) l.push(r[k]); } return l.length ? { avg: l.reduce((a, b) => a + b, 0) / l.length } : null; };
     o.sleep = avg('sleep'); o.protein = avg('protein'); o.weight = { kg: L.bwAt(st, today) };
     return o;
@@ -221,6 +222,7 @@
       if (k === 'rank') return L.rankOf(d.total).name + ', ' + nf(d.total) + ' Punkte, diese Woche ' + nf(week(d) ? Math.min(d.week, 1000) : 0);
       if (k === 'streak') return fresh(d) ? d.n + (d.n === 1 ? ' Tag' : ' Tage') : 'Zuletzt ' + d.n + ' am ' + dlong(d.date);
       if (k === 'training') return (week(d) ? d.n : 0) + ' diese Woche' + (d.last ? ', zuletzt ' + dlong(d.last) : '');
+      if (k === 'muscles') { const m = Koerper.fromShare(d), top = Object.keys(m).sort((a, b) => m[b].s - m[a].s)[0]; return top ? 'Am stärksten: ' + L.MUSCLES[top] + ', ' + L.RANKS[m[top].i].name : 'Noch keine Daten'; }
       if (k === 'sleep') return nf(Math.round(d.avg * 10) / 10) + ' h im Schnitt';
       if (k === 'protein') return nf(Math.round(d.avg)) + ' g im Schnitt';
       return nf(d.kg) + ' kg';
@@ -230,7 +232,7 @@
       const f = friend(id); if (!f) return closeSheet();
       const vis = acc.me.vis, shown = FIELDS.filter(([k]) => f.data[k]);
       const np = feed(acc.me).filter(p => p.id === id).length;
-      openSheet(head(f.name) + `<div class="center">${avatar(f, true)}</div>${np ? menu([row('pperson', id, 'Fotos', np)]) + '<div class="gap"></div>' : ''}<div class="card stack">${shown.length ? shown.map(([k, n]) => k === 'bests' ? `<div><span class="small mute">${n}</span>${f.data.bests.map(b => `<div class="setrow"><span>${esc(b.name)}</span><b>${esc(b.v)}</b></div>`).join('')}</div>` : `<div><span class="small mute">${n}</span><br><b>${esc(line(k, f.data[k]))}</b></div>`).join('') : '<p class="mute">Hier ist gerade nichts für dich freigegeben.</p>'}</div>
+      openSheet(head(f.name) + `<div class="center">${avatar(f, true)}</div>${np || f.data.muscles ? menu([np && row('pperson', id, 'Fotos', np), f.data.muscles && row('kfriend', id, 'Körper vergleichen')]) + '<div class="gap"></div>' : ''}<div class="card stack">${shown.length ? shown.map(([k, n]) => k === 'bests' ? `<div><span class="small mute">${n}</span>${f.data.bests.map(b => `<div class="setrow"><span>${esc(b.name)}</span><b>${esc(b.v)}</b></div>`).join('')}</div>` : `<div><span class="small mute">${n}</span><br><b>${esc(line(k, f.data[k]))}</b></div>`).join('') : '<p class="mute">Hier ist gerade nichts für dich freigegeben.</p>'}</div>
         <div style="margin-top:14px">${fold('s-vis', 'Was ' + f.name + ' von dir sieht', '', FIELDS.map(([k, n]) => { const o = typeof f.vis[k] === 'boolean' ? f.vis[k] : null; return `<label class="setrow"><span>${n}</span><select class="mini" data-sfv="${esc(id)}|${k}">${[[null, 'Wie bei allen (' + (vis[k] ? 'ja' : 'nein') + ')'], [true, 'Ja'], [false, 'Nein']].map(([v, t]) => `<option value="${v}" ${o === v ? 'selected' : ''}>${t}</option>`).join('')}</select></label>`; }).join(''))}</div>
         <div class="btns" style="margin-top:14px"><button class="btn bad" data-a="sremove" data-v="${esc(id)}">Entfernen</button><button class="btn bad" data-a="sblock" data-v="${esc(id)}">Blockieren</button></div>`);
       fillFaces();
@@ -315,7 +317,7 @@
     };
     if (acc && !acc.token) out();
     setTimeout(refresh, 300);
-    return { view: vFreunde, photoBtn, actions: A, changed, refresh, forget: () => { if (acc) api('logout').catch(() => {}); acc = null; }, news: () => acc && acc.me ? acc.me.incoming.length : 0, on: () => !!acc };
+    return { friends: () => acc && acc.me ? acc.me.friends : [], shares: k => !!(acc && acc.me && seen(k)), view: vFreunde, photoBtn, actions: A, changed, refresh, forget: () => { if (acc) api('logout').catch(() => {}); acc = null; }, news: () => acc && acc.me ? acc.me.incoming.length : 0, on: () => !!acc };
   }
   window.Social = { create, summary, derive, FIELDS };
 })();
