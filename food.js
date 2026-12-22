@@ -3,21 +3,55 @@
 (function () {
   'use strict';
   const API = 'https://world.openfoodfacts.org/api/v2/product/', SEARCH = 'https://search.openfoodfacts.org/search';
-  const NEED = 'code,product_name,product_name_de,brands,nutriments,serving_quantity,product_quantity', NEEDS = NEED + ',countries,unique_scans_n';
+  const NEED = 'code,product_name,product_name_de,brands,nutriments,serving_quantity,product_quantity,stores,countries', NEEDS = NEED + ',unique_scans_n';
   const norm = s => String(s).toLowerCase().replace(/ä/g, 'ae').replace(/ö/g, 'oe').replace(/ü/g, 'ue').replace(/ß/g, 'ss').normalize('NFD').replace(/[\u0300-\u036f]/g, '');
   const num = (v, a, b) => { const n = typeof v === 'string' && v.trim() ? Number(v) : v; return typeof n === 'number' && isFinite(n) && n >= a && n <= b ? n : null; };
   const text = (v, n) => typeof v === 'string' ? v.replace(/[\u0000-\u001f\u007f\u200b-\u200f\u202a-\u202e\u2066-\u2069]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, n) : '';
+  /* ---------- Geschäfte ----------
+     Zuerst zählt die Eigenmarke, denn die gibt es nur bei einem Händler. Sonst gilt das Feld „stores“ von Open Food Facts. Ohne sichere Angabe bleibt es leer.
+     Belege: hofer (austria-forum.org Hofer KG, leadersnet.at 99193, ages.at, codecheck.info Milfina, news.at Marken hinter Eigenmarken), lidl (lidl.de Eigenmarken Food, corporate.lidl.at Wertschöpfung 2026, ages.at, kaufda.de),
+     spar (spar.at/eigenmarken/lebensmittel), billa (shop.billa.at/marken; clever und Ja! Natürlich auch Adeg und Sutterlüty: presse.rewe-group.at, janatuerlich.at), penny (rewe-group.at). Stand Dezember 2026.
+     Marken mit * gibt es in anderen Ländern bei anderen Händlern, sie zählen nur bei Produkten, die in Österreich verkauft werden. */
+  const OWN = {
+    'Hofer': 'Zurück zum Ursprung|Natur aktiv*|FairHOF*|Sonnhof*|Genuss 100% aus Österreich|Milfina*|Milsani*|Choceur*|Martello*|Gourmet Finest Cuisine*|Flying Power*|Vitaquelle*|Sweet Land*',
+    'Lidl': 'Milbona|Alesto|Vemondo|Freeway*|Solevita|Saskia*|Kong Strong|Dulano|Metzgerfrisch|Bon Gelati|Chef Select|Alpengut*|Wiesentaler*|Ein gutes Stück Heimat|Maribel|Mister Choc|Mr Choc|Kania|Baresa|Snack Day|Culinea|Harvest Basket|Trattoria Alfredo|Grillmeister|Lord Nelson|Golden Sun|Combino|Crownfield|Belbake|Freshona|Nixe|Sondey|J.D. Gross|Fin Carré',
+    'Spar': 'S-Budget*|Despar*|Tann*|Spar Natur*pur*|Spar Vital*|Spar Veggie*|Spar Premium*|Spar High Protein*|Spar enjoy*|Spar free from*',
+    'Billa': 'Billa Bio*|Billa immer gut*|Billa Genusswelt*|Simply Good*|Da komm\' ich her!*|Franz Leopold*|Fullspeed*|Hofstädter*|Larsini*|Omis Schmankerl*|Vegavita*|Wegenstein*',
+    'Billa,Adeg,Sutterlüty': 'Clever*|Ja! Natürlich*',
+    'Penny': 'Ich bin Österreich'
+  };
+  const words = s => norm(s).split(/[^a-z0-9]+/).filter(Boolean);
+  const BRAND = new Map(Object.entries(OWN).flatMap(([shop, l]) => l.split('|').map(b => { const at = b.endsWith('*'), name = at ? b.slice(0, -1) : b; const o = { name, shops: shop.split(','), at }; return [[words(name).join(' '), o], [words(name.normalize('NFD').replace(/[\u0300-\u036f]/g, '')).join(' '), o]]; }).flat()));
+  // Schreibweisen im Suchwort und im Feld „stores“. Interspar und Eurospar gehören zu Spar, Billa Plus und Merkur zu Billa.
+  const SHOP = { hofer: 'Hofer', lidl: 'Lidl', spar: 'Spar', eurospar: 'Spar', interspar: 'Spar', billa: 'Billa', merkur: 'Billa', penny: 'Penny', adeg: 'Adeg', sutterluety: 'Sutterlüty', mpreis: 'MPreis', unimarkt: 'Unimarkt', dm: 'dm', bipa: 'Bipa' };
+  const list = v => (Array.isArray(v) ? v : typeof v === 'string' ? v.split(',') : []).filter(x => typeof x === 'string').map(x => words(x.replace(/^\s*[a-z]{2}:/, '')).join(' ')).filter(Boolean);
+  const inAT = d => list(d.countries).some(x => /^(austria|oesterreich|autriche|at)$/.test(x));
+  const shopsOf = d => {
+    const at = inAT(d);
+    for (const b of list(d.brands)) {
+      const o = BRAND.get(b); if (o) { if (at || !o.at) return o.shops; continue; }
+      const s = SHOP[b.split(' ')[0]]; if (s && (at || s === 'Lidl')) return [s]; // Marke heißt wie das Geschäft, zum Beispiel „Spar Vital“
+    }
+    return [...new Set(list(d.stores).map(x => SHOP[x.split(' ')[0]]).filter(x => x && (at || x === 'Hofer')))].slice(0, 3);
+  };
+  /* „Hofer Skyr“ wird zu Geschäft Hofer und Suchwort Skyr */
+  const splitShop = q => { let shop = ''; const rest = q.trim().replace(/\bbilla\s+plus\b/i, 'Billa').split(/\s+/).filter(w => { const s = SHOP[words(w).join('')]; if (s && !shop) { shop = s; return false; } return true; }); return { shop, rest: rest.join(' ') }; };
+  /* Zusatz zur Abfrage: Produkte dieses Geschäfts und seine Eigenmarken. Open Food Facts unterscheidet hier Groß und Klein, deshalb alle üblichen Schreibweisen. */
+  const spell = x => { const slug = x.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, ''); return [...new Set([x, x.toUpperCase(), x.toLowerCase(), slug])]; };
+  const oneOf = (field, l) => field + ':(' + [...new Set(l)].map(x => `"${x}"`).join(' OR ') + ')';
+  const shopQuery = shop => [
+    oneOf('stores', Object.keys(SHOP).filter(k => SHOP[k] === shop).flatMap(k => spell(k === 'sutterluety' ? 'Sutterlüty' : k === 'mpreis' ? 'MPreis' : k[0].toUpperCase() + k.slice(1))).concat(shop === 'Billa' ? spell('Billa Plus') : [])),
+    oneOf('brands', [shop, ...[...BRAND.values()].filter(o => o.shops.includes(shop)).map(o => o.name)].flatMap(spell).map(x => 'xx:' + x))];
   /* Fremde Daten: nur übernehmen, was plausibel ist. p und k gelten je 100 g oder 100 ml. */
   const product = d => {
     if (!d || typeof d !== 'object') return null;
-    const n = d.nutriments && typeof d.nutriments === 'object' ? d.nutriments : {}, kj = num(n['energy-kj_100g'], 0, 4000), kc = num(n['energy-kcal_100g'], 0, 950);
+    const sh = shopsOf(d), n = d.nutriments && typeof d.nutriments === 'object' ? d.nutriments : {}, kj = num(n['energy-kj_100g'], 0, 4000), kc = num(n['energy-kcal_100g'], 0, 950);
     const b = Array.isArray(d.brands) ? d.brands[0] : typeof d.brands === 'string' ? d.brands.split(',')[0] : '';
-    return { name: text(d.product_name_de, 60) || text(d.product_name, 60), brand: text(b, 40).replace(/^[a-z]{2}:/, '').replace(/(^|[\s-])(\p{Ll})/gu, (_, a, x) => a + x.toUpperCase()), p: num(n.proteins_100g, 0, 100), k: kc != null ? kc : kj != null ? kj / 4.184 : null, c: num(n.carbohydrates_100g, 0, 100), f: num(n.fat_100g, 0, 100), b: num(n.fiber_100g, 0, 100), veg: num(n['fruits-vegetables-legumes-estimate-from-ingredients_100g'], 50, 100) != null, serv: num(d.serving_quantity, 1, 2000), pack: num(d.product_quantity, 1, 5000) };
+    return { shops: sh, name: text(d.product_name_de, 60) || text(d.product_name, 60), brand: text(b, 40).replace(/^[a-z]{2}:/, '').replace(/(^|[\s-])(\p{Ll})/gu, (_, a, x) => a + x.toUpperCase()), p: num(n.proteins_100g, 0, 100), k: kc != null ? kc : kj != null ? kj / 4.184 : null, c: num(n.carbohydrates_100g, 0, 100), f: num(n.fat_100g, 0, 100), b: num(n.fiber_100g, 0, 100), veg: num(n['fruits-vegetables-legumes-estimate-from-ingredients_100g'], 50, 100) != null, serv: num(d.serving_quantity, 1, 2000), pack: num(d.product_quantity, 1, 5000) };
   };
   /* ---------- Suche in den eingebauten Listen ----------
      Österreichische Wörter finden auch die deutschen Einträge der Nährwerttabelle, Mehrzahl und kleine Endungen stören nicht. */
   const AT = [['palatschinke', 'pfannkuchen'], ['semmel', 'broetchen'], ['weckerl', 'broetchen'], ['topfen', 'quark'], ['erdaepfel', 'kartoffel'], ['paradeiser', 'tomate'], ['faschierte', 'hackfleisch'], ['marille', 'aprikose'], ['zwetschke', 'pflaume'], ['kren', 'meerrettich'], ['schlagobers', 'schlagsahne'], ['obers', 'sahne'], ['karfiol', 'blumenkohl'], ['fisole', 'gruene bohne'], ['melanzani', 'aubergine'], ['kukuruz', 'mais'], ['ribisel', 'johannisbeere'], ['vogerlsalat', 'feldsalat'], ['eierschwammerl', 'pfifferling'], ['schwammerl', 'pilz'], ['hendl', 'haehnchen'], ['huhn', 'haehnchen'], ['huehner', 'haehnchen'], ['nockerl', 'spaetzle'], ['rotkraut', 'rotkohl'], ['weisskraut', 'weisskohl'], ['eierspeise', 'ruehrei'], ['laibchen', 'frikadelle'], ['stelze', 'haxe'], ['blunzn', 'blutwurst'], ['ribiselmarmelade', 'konfituere'], ['marmelade', 'konfituere'], ['brokkoli', 'broccoli'], ['jogurt', 'joghurt'], ['kebap', 'kebab'], ['gspritzt', 'schorle'], ['gespritzt', 'schorle'], ['haxerl', 'keule'], ['germ', 'hefe'], ['biskotte', 'loeffelbiskuit'], ['schweins', 'schweine'], ['kipferl', 'hoernchen'], ['rote ruebe', 'rote bete']];
-  const words = s => norm(s).split(/[^a-z0-9]+/).filter(Boolean);
   const forms = (w, loose) => { const l = [w]; for (const [a, b] of AT) if (w.includes(a)) l.push(w.replace(a, b)); if (loose) for (const x of l.slice()) { const y = x.replace(/(en|er|e|n|s|l)$/, ''); if (y !== x && y.length > 4) l.push(y); } return l; };
   const entry = f => ({ name: f[0], brand: '', p: f[1], k: f[2], c: f[6], f: f[7], b: f[8], veg: !!f[9], serv: f[3] || null, unit: f[4] || '', pack: null, basic: true });
   const table = text => text.split('\n').map(l => { const [name, p, k, c, f, b, v] = l.split('|'), n = x => x === '' ? null : +x; return { name, brand: '', p: n(p), k: n(k), c: n(c), f: n(f), b: n(b), veg: v === '1', serv: null, unit: '', pack: null, basic: true }; });
@@ -48,10 +82,10 @@
     return [];
   };
   /* Produkte ordnen: passender Name, vollständige Werte, in Österreich verkauft und oft gescannt zuerst. Fast gleiche Einträge nur einmal. */
-  const rank = (hits, q) => {
+  const rank = (hits, q, shop) => {
     const w = norm(q).trim(), seen = new Set();
-    return hits.filter(Boolean).map(h => { const f = product(h); if (!f || !f.name || f.p == null) return null; const n = norm(f.name).trim(), at = [].concat(h.countries || []).some(x => /austria|österreich/i.test(x));
-      return [(n === w ? 4 : n.startsWith(w) ? 2 : 0) + (at ? 3 : 0) + (f.k != null && f.c != null && f.f != null ? 2 : 0) + Math.log2(1 + (num(h.unique_scans_n, 0, 1e9) || 0)), f]; }).filter(Boolean).sort((a, b) => b[0] - a[0]).map(x => x[1])
+    return hits.filter(Boolean).map(h => { const f = product(h); if (!f || !f.name || f.p == null) return null; const n = norm(f.name).trim(), at = inAT(h);
+      return [(shop && f.shops.includes(shop) ? 1000 : 0) + (n === w ? 4 : n.startsWith(w) ? 2 : 0) + (at ? 3 : 0) + (f.k != null && f.c != null && f.f != null ? 2 : 0) + Math.log2(1 + (num(h.unique_scans_n, 0, 1e9) || 0)), f]; }).filter(Boolean).sort((a, b) => b[0] - a[0]).map(x => x[1])
       .filter(f => { const k = norm(f.name) + '|' + Math.round(f.p) + '|' + (f.k == null ? '' : Math.round(f.k / 10)); return !seen.has(k) && seen.add(k); }).slice(0, 24);
   };
   /* Prüfziffer von EAN-8, UPC-A und EAN-13 */
@@ -212,7 +246,7 @@
       else if (fd.only) { keep(f); save(); back(); }
       else { if ($('#f-keep').checked) keep(f); eat(f); }
     }
-    let more = false, q = '', hits = null, msg = '', busy = false, run = 0, cur = null, from = 'fsearch';
+    let more = false, q = '', hits = null, msg = '', note = '', busy = false, run = 0, cur = null, from = 'fsearch';
     const get = async url => {
       if (navigator.onLine === false) throw new Error('Dafür brauchst du Internet. Einfache Lebensmittel findest du auch offline.');
       const c = new AbortController(), t = setTimeout(() => c.abort(), 12000);
@@ -225,34 +259,40 @@
       } catch (e) { throw new Error(/^(Das|Dafür)/.test(e.message) ? e.message : 'Open Food Facts antwortet gerade nicht. Probier es später oder trag die Werte selbst ein.'); }
       finally { clearTimeout(t); }
     };
-    const per = f => nf(r1(f.p)) + ' g Protein' + (f.k == null ? '' : ', ' + nf(Math.round(f.k)) + ' kcal') + ' je 100 g';
-    const line = (f, i) => `<button class="mrow" data-a="fpick" data-v="${i}"><span class="grow">${esc(f.name)}<span class="small mute" style="display:block">${esc(f.brand ? f.brand + ' · ' : '')}${per(f)}</span></span><span class="mute" aria-hidden="true">›</span></button>`;
+    const per = f => nf(r1(f.p)) + ' g Protein' + (f.k == null ? '' : ', ' + nf(Math.round(f.k)) + ' kcal') + ' je 100\u00a0g';
+    // Bei einer Suche nach „Hofer“ steht Hofer vorne, sonst höchstens zwei Geschäfte
+    const shopTag = f => { const l = f.shops || [], s = splitShop(q).shop; return l.length ? `<span class="shop"><span class="vh">Geschäft: </span>${esc([...l].sort((a, b) => (b === s) - (a === s)).slice(0, 2).join(', '))}</span>` : ''; };
+    const line = (f, i) => `<button class="mrow" data-a="fpick" data-v="${i}"><span class="grow">${esc(f.name)}<span class="small mute" style="display:block">${esc(f.brand ? f.brand + ' · ' : '')}${per(f)}</span></span>${shopTag(f)}<span class="mute" aria-hidden="true">›</span></button>`;
     let shown = [], big = null, bigLoad = null;
     /* Die große Nährwerttabelle erst laden, wenn jemand sucht. Klappt es nicht, bleibt die eigene Liste. */
     const loadBig = () => { if (!bigLoad) bigLoad = new Promise((ok, no) => { if (window.D.BLS) return ok(); const s = document.createElement('script'); s.src = 'lebensmittel.js'; s.onload = ok; s.onerror = no; document.head.append(s); }).then(() => { big = table(window.D.BLS); if (from === 'fsearch' && q) results(); }).catch(() => { bigLoad = null; }); };
     function results() {
       const box = $('#fs-out'); if (!box) return;
-      const all = basics(app.basics, q, big), own = more ? all : all.slice(0, 6); shown = [...own, ...(hits || [])];
+      const all = basics(app.basics, splitShop(q).rest, big), own = more ? all : all.slice(0, 6); shown = [...own, ...(hits || [])];
       box.innerHTML = (own.length ? `<h3 class="sec">Lebensmittel und Gerichte</h3><div class="menu">${own.map(line).join('')}</div>${all.length > own.length ? `<button class="txt" data-a="fmore">${all.length - own.length} weitere anzeigen</button>` : ''}` : '') +
-        (busy ? '<p class="mute" style="margin-top:16px">Suche läuft …</p>' : msg ? `<p class="err" role="alert">${esc(msg)}</p>` : hits ? `<h3 class="sec">Produkte</h3>${hits.length ? `<div class="menu">${hits.map((f, i) => line(f, own.length + i)).join('')}</div>` : '<p class="mute">Nichts gefunden. Probier ein anderes Wort.</p>'}` : q.trim().length > 1 ? '<p class="small mute" style="margin-top:14px">Marken wie Snickers findest du mit „Suchen“.</p>' : '') +
-        `<button class="btn" style="margin-top:14px" data-a="fnew">Selbst eintragen</button><p class="small mute" style="margin-top:12px">Lebensmittel und Gerichte: Durchschnittswerte, überwiegend aus dem Bundeslebensmittelschlüssel 4.0 (Max Rubner-Institut, CC BY 4.0, gekürzt und gerundet). Portionen sind Faustregeln. Produkte kommen von Open Food Facts, einer freien Datenbank. Jeder kann dort eintragen, vergleich im Zweifel mit der Packung.</p>`;
+        (busy ? '<p class="mute" style="margin-top:16px">Suche läuft …</p>' : msg ? `<p class="err" role="alert">${esc(msg)}</p>` : hits ? `<h3 class="sec">Produkte</h3>${note ? `<p class="small mute" style="margin-bottom:8px">${esc(note)}</p>` : ''}${hits.length ? `<div class="menu">${hits.map((f, i) => line(f, own.length + i)).join('')}</div>` : '<p class="mute">Nichts gefunden. Probier ein anderes Wort.</p>'}` : q.trim().length > 1 ? '<p class="small mute" style="margin-top:14px">Marken wie Snickers findest du mit „Suchen“.</p>' : '') +
+        `<button class="btn" style="margin-top:14px" data-a="fnew">Selbst eintragen</button><p class="small mute" style="margin-top:12px">Lebensmittel und Gerichte: Durchschnittswerte, überwiegend aus dem Bundeslebensmittelschlüssel 4.0 (Max Rubner-Institut, CC BY 4.0, gekürzt und gerundet). Portionen sind Faustregeln. Produkte kommen von Open Food Facts, einer freien Datenbank. Jeder kann dort eintragen, vergleich im Zweifel mit der Packung. Das Geschäft steht nur dort, wo es eingetragen oder über die Eigenmarke bekannt ist.</p>`;
     }
     function searchSheet() {
       run++; busy = false; from = 'fsearch'; loadBig();
-      openSheet(head('Lebensmittel suchen', ['fback']) + `<form id="fs-form"><label class="f" style="margin-top:0"><span>Name oder Barcode-Nummer</span><input id="fs-q" type="text" enterkeyhint="search" maxlength="60" autocomplete="off" placeholder="zum Beispiel Skyr" value="${esc(q)}"></label><button class="btn pri" style="margin-top:12px" type="submit">Suchen</button></form><div id="fs-out"></div>`);
+      openSheet(head('Lebensmittel suchen', ['fback']) + `<form id="fs-form"><label class="f" style="margin-top:0"><span>Name oder Barcode-Nummer</span><input id="fs-q" type="text" enterkeyhint="search" maxlength="60" autocomplete="off" placeholder="zum Beispiel Hofer Skyr" value="${esc(q)}"></label><button class="btn pri" style="margin-top:12px" type="submit">Suchen</button></form><div id="fs-out"></div>`);
       results();
     }
     async function search() {
       const i = $('#fs-q'); if (!i) return; q = i.value.trim(); i.blur(); const me = ++run;
       const digits = q.replace(/\s/g, ''); if (/^\d{8,13}$/.test(digits)) return lookup(digits, 'fsearch');
-      const text = q.replace(/[^\p{L}\p{N}%,]+/gu, ' ').trim(); hits = null; msg = '';
+      const text = q.replace(/[^\p{L}\p{N}%,]+/gu, ' ').trim(); hits = null; msg = note = '';
       if (text.length < 2) { msg = 'Schreib mindestens 2 Buchstaben.'; return results(); }
       busy = true; results();
       try {
+        // Mit Geschäft im Suchwort zusätzlich gezielt nach dem Feld „stores“ und den Eigenmarken fragen.
+        const { shop, rest } = splitShop(text), word = rest || (shop ? '' : text);
         // Zwei Abfragen: in Österreich verkaufte Produkte und alle, jeweils die meistgescannten zuerst.
         const ask = x => get(SEARCH + '?q=' + encodeURIComponent(x) + '&langs=de&page_size=40&sort_by=-unique_scans_n&fields=' + NEEDS).then(r => r && Array.isArray(r.hits) ? r.hits : []);
-        const [at, all] = await Promise.all([ask(text + ' countries:"en:austria"').catch(() => []), ask(text)]); if (me !== run) return;
-        hits = rank([...at, ...all], text);
+        const austria = 'countries:"en:austria"', extra = shop ? shopQuery(shop).map(x => ask((word + ' ' + austria + ' ' + x).trim()).catch(() => [])) : [];
+        const lists = await Promise.all([ask((word || text) + ' ' + austria).catch(() => []), ask(word || text), ...extra]); if (me !== run) return;
+        hits = rank(lists.flat(), word || text, shop);
+        if (shop) { const l = hits.filter(f => f.shops.includes(shop)); if (l.length) { if (!word) hits = l; } else if (!word) hits = []; else note = 'Mit ' + shop + ' ist hier nichts eingetragen. Das sind die übrigen Treffer.'; }
       } catch (e) { if (me !== run) return; msg = e.message; }
       busy = false; results();
     }
@@ -276,7 +316,7 @@
     const show = () => { const c = calc(), o = $('#fp-sum'); if (!o) return; o.innerHTML = c ? `${nf(c.p)} <small style="color:inherit">g Protein${c.k == null ? '' : ', ' + nf(c.k) + ' kcal'}</small><span class="small mute" style="display:block;font:14px/1.4 system-ui,sans-serif;margin-top:6px">${[['c', 'Kohlenhydrate'], ['f', 'Fett'], ['b', 'Ballaststoffe']].filter(([k]) => c[k] != null).map(([k, n]) => n + ' ' + nf(c[k]) + ' g').join(', ')}</span>` : '–'; document.querySelectorAll('[data-a=fgram]').forEach(b => b.setAttribute('aria-pressed', !!c && +b.dataset.v === c.g)); };
     function portion(f) {
       cur = f; const opt = [[f.serv, f.unit ? '1 ' + f.unit : 'Portion'], [100, ''], [f.pack, 'Packung']].filter(([g], i, a) => g && a.findIndex(x => x[0] === g) === i);
-      openSheet(head(f.name, [from]) + `<p class="small mute">${esc(f.brand ? f.brand + ' · ' : '')}${per(f)}</p><label class="f"><span>Menge in g oder ml</span><input id="fp-g" inputmode="decimal" autocomplete="off" value="${nf(f.serv || 100)}"></label>
+      openSheet(head(f.name, [from]) + `<p class="small mute">${esc([f.brand, (f.shops || []).join(', ')].filter((x, i, a) => x && a.indexOf(x) === i).map(x => x + ' · ').join(''))}${per(f)}</p><label class="f"><span>Menge in g oder ml</span><input id="fp-g" inputmode="decimal" autocomplete="off" value="${nf(f.serv || 100)}"></label>
         <div class="chips" style="margin-top:10px">${opt.map(([g, n]) => `<button data-a="fgram" data-v="${g}">${n ? n + ' (' + nf(g) + ')' : nf(g)}</button>`).join('')}</div>
         <p class="big" id="fp-sum" style="color:inherit;margin-top:14px"></p>
         <label class="check"><input type="checkbox" id="fp-veg" ${f.veg ? 'checked' : ''}>Ist Obst oder Gemüse</label>
@@ -327,7 +367,7 @@
       fmerge: () => { const l = eaten().filter(f => slotOf(f) === slot), t = total(l), o = { name: 'Mein ' + SLOT[slot].replace('Snacks', 'Snack'), p: t.p, k: t.miss.k ? null : t.k, v: t.v }; for (const k of ['c', 'f', 'b']) if (!t.miss[k]) o[k] = t[k]; foodSheet(o, true); },
       fkill: () => { const l = app.state().foods, i = l.findIndex(x => x.id === fd.id), f = l[i]; if (!f) return; l.splice(i, 1); save(); closeSheet(); toast(f.name + ' gelöscht', 'Rückgängig', () => { app.state().foods.splice(i, 0, f); save(); back(); }); },
       fsearch: searchSheet, fscan: scanSheet, fpick: v => { const f = shown[+v]; if (f) { from = 'fsearch'; run++; portion(f); } },
-      fmore: () => { const y = sheet.scrollTop; more = true; results(); sheet.scrollTop = y; }, fopen: () => { more = false; q = ''; hits = null; msg = ''; searchSheet(); }, fown: () => foodSheet({ name: cur ? cur.name : '', p: null, k: null }),
+      fmore: () => { const y = sheet.scrollTop; more = true; results(); sheet.scrollTop = y; }, fopen: () => { more = false; q = ''; hits = null; msg = note = ''; searchSheet(); }, fown: () => foodSheet({ name: cur ? cur.name : '', p: null, k: null }),
       fgram: v => { $('#fp-g').value = nf(+v); show(); },
       feat: () => {
         const c = calc(), bad = t => { $('#fp-err').textContent = t; $('#fp-err').hidden = false; };
@@ -338,5 +378,5 @@
       }
     } };
   }
-  window.Food = { create, product, basics, table, rank, isCode, total, plate, tip };
+  window.Food = { create, product, shopsOf, splitShop, shopQuery, basics, table, rank, isCode, total, plate, tip };
 })();
