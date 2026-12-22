@@ -24,7 +24,9 @@
   /* Sportarten. jump: das Spiel selbst zählt als Sprungbelastung. */
   const SPORTS = {
     volleyball: { name: 'Volleyball', did: 'gespielt', jump: true }, fussball: { name: 'Fußball', did: 'gespielt' }, basketball: { name: 'Basketball', did: 'gespielt', jump: true },
-    laufen: { name: 'Laufen', did: 'gelaufen' }, kampf: { name: 'Kampfsport', did: 'trainiert' }
+    laufen: { name: 'Laufen', did: 'gelaufen' }, kampf: { name: 'Kampfsport', did: 'trainiert' },
+    tennis: { name: 'Tennis', did: 'gespielt' }, handball: { name: 'Handball', did: 'gespielt', jump: true }, schwimmen: { name: 'Schwimmen', did: 'geschwommen' },
+    rad: { name: 'Radfahren', did: 'gefahren' }, klettern: { name: 'Klettern', did: 'geklettert' }, ski: { name: 'Skifahren', did: 'gefahren' }
   };
   const isSport = k => typeof k === 'string' && Object.hasOwn(SPORTS, k);
   const gameSport = g => isSport(g.sport) ? g.sport : 'volleyball';

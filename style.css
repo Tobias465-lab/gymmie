@@ -157,7 +157,7 @@ select.mini{max-width:58%;min-height:40px;border-radius:11px;border:1px solid va
 .aim{font:700 26px/1.15 var(--num);color:#ffd21f;margin:12px 0 3px}
 body:has(#timer:not([hidden])) main{padding-top:14px}#timer:not([hidden])~.toast{top:calc(92px + env(safe-area-inset-top))}
 .toast:not(:has(button)){pointer-events:none}
-.ask{margin-top:16px}.ask #sp-list{display:none;margin-top:8px}.ask:has(#sp-yes:checked) #sp-list{display:flex}
+.ask{margin-top:16px}.ask #sp-list,.ask .sp-hint{display:none;margin-top:8px}.ask:has(#sp-yes:checked) #sp-list{display:flex}.ask:has(#sp-yes:checked) .sp-hint{display:block}
 details.meter>summary{display:block;min-height:0;font-weight:400;color:inherit}details.meter>summary::after{display:none}details.meter .bar{display:block}details.meter p{margin-top:5px}
 .tick{width:20px;text-align:center;font-weight:700;color:var(--mute)}[aria-pressed=true]>.tick{color:var(--good)}
 .stick{position:sticky;bottom:calc(-24px - env(safe-area-inset-bottom));margin:16px -16px calc(-24px - env(safe-area-inset-bottom));padding:10px 16px calc(24px + env(safe-area-inset-bottom));background:var(--bg)}

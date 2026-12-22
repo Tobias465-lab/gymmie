@@ -113,7 +113,49 @@
       beine: { lib: ['jumpsquat', 'trapbar', 'bss', 'rdl', 'calf'], why: 'Bei 28 Boxern hing die Schlagkraft mit der Kraft der Beine zusammen, nicht mit der des Oberkörpers.' },
       ober: { lib: ['mbrot', 'pullup', 'bench', 'row', 'pallof', 'neckflex'], why: 'Drehkraft zuerst, dann Drücken und Ziehen, zum Schluss Rumpf und Nacken.' },
       ganz: { lib: ['mbrot', 'trapbar', 'bench', 'pullup', 'pallof', 'neckflex'], why: 'Alles in einem Training, wenn daneben viel Techniktraining läuft.' },
-      sprung: { lib: ['cmj', 'broad', 'mbrot', 'mbchest'], why: 'Explosive Kraft aus den Beinen bis in die Arme.' } } }
+      sprung: { lib: ['cmj', 'broad', 'mbrot', 'mbchest'], why: 'Explosive Kraft aus den Beinen bis in die Arme.' } } },
+    tennis: { d: 'Aufschlagen, bremsen, Richtung wechseln', s: ['deng', 'andersson'], t: {
+      push: { lib: ['mbchest', 'bench', 'landmine', 'pushup', 'extrot'], why: 'Schnell stoßen, dann drücken. Außenrotation für das Abbremsen beim Aufschlag.' },
+      pull: { lib: ['mbslam', 'pulldown', 'row', 'facepull', 'ytw'], why: 'Der Überkopfwurf ähnelt dem Aufschlag, dazu Rücken und hintere Schulter.' },
+      beine: { lib: ['skater', 'squat', 'bss', 'rdl', 'calf'], why: 'Seitlich antreten und bremsen. Kniebeugen, Ausfallschritte und Wadenheben kamen auch in den Tennis-Studien vor.' },
+      ober: { lib: ['mbrot', 'row', 'landmine', 'pulldown', 'pallof', 'extrot'], why: 'Drehkraft zuerst, danach Zug, Druck und ein stabiler Rumpf.' },
+      ganz: { lib: ['mbrot', 'squat', 'row', 'bench', 'pallof', 'extrot'], why: 'Alles in einem Training, wenn daneben viel Tennis auf dem Plan steht.' },
+      sprung: { lib: ['skater', 'mbrot', 'mbslam', 'cmj'], why: 'Seitlich, aus der Drehung und über Kopf, so wie im Spiel.' } } },
+    handball: { d: 'Werfen, springen, Schulter schützen', s: ['hadji', 'andersson'], t: {
+      push: { lib: ['mbchest', 'bench', 'pushpress', 'pushup', 'extrot'], why: 'Hantelübungen wie Bankdrücken hatten in den Studien die besten Belege für härtere Würfe. Außenrotation gehört dazu.' },
+      pull: { lib: ['mbslam', 'pullup', 'row', 'facepull', 'ytw'], why: 'Über Kopf werfen, dann Rücken und hintere Schulter als Gegengewicht.' },
+      beine: { lib: ['slj', 'squat', 'rdl', 'bss', 'copen'], why: 'Einbeiniger Absprung wie beim Sprungwurf, dann schwere Beine und die Leiste.' },
+      ober: { lib: ['mbslam', 'bench', 'pullup', 'row', 'pallof', 'extrot'], why: 'Kompletter Oberkörper, die Beine bleiben frisch für das Spiel.' },
+      ganz: { lib: ['cmj', 'squat', 'bench', 'pullup', 'pallof', 'extrot'], why: 'Wenn neben dem Teamtraining nur 1–2 Krafttage Platz haben.' },
+      sprung: { lib: ['slj', 'cmj', 'mbslam', 'skater'], why: 'Sprungwurf, Block und schnelle Seitschritte.' } } },
+    schwimmen: { d: 'Zug im Wasser, Start und Wende', s: ['fone'], t: {
+      push: { lib: ['bench', 'ohp', 'pushup', 'extrot'], why: 'Druck und Schulter als Ausgleich zum vielen Ziehen.' },
+      pull: { lib: ['pullup', 'pulldown', 'pullover', 'row', 'facepull'], why: 'Klimmzüge und Latzug gehören zu den häufigsten Übungen in den Schwimm-Studien, der Lat macht viel vom Armzug.' },
+      beine: { lib: ['cmj', 'squat', 'rdl', 'calf'], why: 'Kraft für Startsprung und Abstoß an der Wand.' },
+      ober: { lib: ['pullup', 'bench', 'pullover', 'row', 'pallof', 'extrot'], why: 'Zug zuerst, dann Druck, Rumpf und Schulter.' },
+      ganz: { lib: ['cmj', 'squat', 'pullup', 'bench', 'legraise', 'extrot'], why: 'Kurzes Training neben dem Schwimmen.' },
+      sprung: { lib: ['cmj', 'broad', 'mbslam'], why: 'Für Start und Wende. Fang mit wenigen Sprüngen an.' } } },
+    rad: { d: 'Schwere Beine, stabiler Rumpf', s: ['llanosrad'], t: {
+      push: { lib: ['pushup', 'ohp', 'pallof'], why: 'Kurz gehalten. Für das Radfahren sind die Beine wichtiger.' },
+      pull: { lib: ['row', 'pulldown', 'facepull', 'backext'], why: 'Rücken und hintere Schulter für die lange gebeugte Haltung. Dafür ist hier keine Studie hinterlegt.' },
+      beine: { lib: ['squat', 'legpress', 'legcurl', 'calf'], why: 'Kniebeugen und Beinpresse kamen in den Rad-Studien oft vor, schwer und mit wenigen Wiederholungen.' },
+      ober: { lib: ['pushup', 'row', 'ohp', 'pallof'], why: 'Kurzer Oberkörpertag, die Beine bleiben frisch.' },
+      ganz: { lib: ['squat', 'legpress', 'legcurl', 'row', 'pallof'], why: 'Rund 2 Einheiten pro Woche waren in den Studien üblich.' },
+      sprung: { lib: ['cmj', 'boxjump', 'jumpsquat'], why: 'Schnellkraft für Antritte. Einige Programme kombinierten Sprünge mit schwerem Training.' } } },
+    klettern: { d: 'Ziehen, greifen, Schulter stabil halten', s: ['stien', 'saeter'], t: {
+      push: { lib: ['pushup', 'ohp', 'triext', 'extrot'], why: 'Drücken als Ausgleich zum vielen Ziehen.' },
+      pull: { lib: ['pullup', 'row', 'wrist', 'curl', 'facepull'], why: 'Zugkraft und Unterarme. Bis zum mittleren Niveau verbesserte Oberkörpertraining die Ergebnisse in Klettertests.' },
+      beine: { lib: ['bss', 'rdl', 'calf', 'copen'], why: 'Hohe Tritte und Fersenhaken brauchen Hüfte und hinteren Oberschenkel. Das ist eine Faustregel.' },
+      ober: { lib: ['pullup', 'pushup', 'row', 'wrist', 'revcurl', 'extrot'], why: 'Zug, Druck und beide Seiten der Unterarme.' },
+      ganz: { lib: ['pullup', 'bss', 'pushup', 'row', 'legraise', 'wrist'], why: 'Alles in einem Training, Körperspannung inklusive.' },
+      sprung: { lib: ['cmj', 'boxjump', 'mbslam'], why: 'Schnellkraft für dynamische Züge.' } } },
+    ski: { d: 'Beine bremsen, Knie und Rumpf stabil', s: ['schoeb'], t: {
+      push: { lib: ['bench', 'ohp', 'pushup', 'pallof'], why: 'Oberkörper und Rumpf für Stockeinsatz und Halt.' },
+      pull: { lib: ['row', 'pulldown', 'facepull', 'backext'], why: 'Rücken für die tiefe Haltung in der Abfahrt.' },
+      beine: { lib: ['squat', 'bss', 'nordic', 'copen', 'calf'], why: 'Nordics und tiefe einbeinige Kniebeugen gehörten zum Programm, mit dem sich junge Rennläufer seltener verletzten.' },
+      ober: { lib: ['row', 'bench', 'pulldown', 'ohp', 'pallof'], why: 'Kompletter Oberkörper, die Beine bleiben frisch für die Piste.' },
+      ganz: { lib: ['skater', 'squat', 'nordic', 'row', 'pallof'], why: 'Am besten schon ein paar Wochen vor der Saison beginnen.' },
+      sprung: { lib: ['skater', 'cmj', 'boxjump'], why: 'Von Bein zu Bein, mit ruhiger Landung.' } } }
   };
 
 
@@ -166,6 +208,21 @@
       { ev: 'mixed', h: 'Krafttraining wirkt auch hier', d: '20 Studien mit 504 Sportlern aus Judo, Karate, Boxen, Ringen und Fechten: mehr Kraft und Schnellkraft, meist mit 70–90 % vom 1RM. Die Qualität der Studien war niedrig.', s: ['cid'] },
       { ev: 'mixed', h: 'Schlagkraft kommt aus den Beinen', d: 'Bei 28 Boxern hing sie mit Beinkraft und Körpergewicht zusammen, nicht mit der Kraft im Oberkörper. Das ist ein Zusammenhang, kein Trainingsversuch.', s: ['dunn'] },
       { ev: 'rule', h: 'Nacken und Griff', d: 'Im Kampfsport üblich. Dafür ist hier keine Studie hinterlegt.', s: [] } ] },
+    { t: 'Tennis', k: 'tennis', items: [
+      { ev: 'mixed', h: 'Krafttraining macht den Aufschlag schneller', d: '10 Studien mit 269 Spielern: kleiner, aber klarer Zuwachs (Effekt 0,53). Gemischtes Training mit Rumpf, Medizinball und Sprüngen lag etwas höher, dazu gab es aber nur 3 Studien.', s: ['deng'] },
+      { ev: 'mixed', h: 'Schulterübungen', d: 'Belegt bei Handballprofis, auf Tennis übertragen: Mit Schulterprogramm hatten 17 statt 23 % Schulterprobleme.', s: ['andersson'] } ] },
+    { t: 'Handball', k: 'handball', items: [
+      { ev: 'mixed', h: 'Krafttraining für härtere Würfe', d: '30 Studien mit 727 Spielern: Die Würfe wurden schneller, am besten belegt ist Training mit der Langhantel. Die Ergebnisse schwankten stark.', s: ['hadji'] },
+      { ev: 'mixed', h: 'Schulterprogramm', d: 'Bei 660 Handballprofis gab es mit Übungen 3× pro Woche weniger Schulterprobleme: 17 statt 23 %. Bei schweren Problemen war der Unterschied nicht gesichert.', s: ['andersson'] } ] },
+    { t: 'Schwimmen', k: 'schwimmen', items: [
+      { ev: 'mixed', h: 'Krafttraining an Land', d: 'Zusammen mit dem Schwimmen brachte es im Schnitt rund 2 bis 2,5 % bessere Zeiten. Welche Art am besten wirkt, ist offen. Die Gruppen waren klein und die Programme kurz.', s: ['fone'] } ] },
+    { t: 'Radfahren', k: 'rad', items: [
+      { ev: 'mixed', h: 'Schweres Beintraining', d: '17 Studien mit 262 Teilnehmern: bessere Leistung im Zeitfahren und bis zur Erschöpfung (Effekt 0,46), meist mit 2 Einheiten pro Woche und mindestens 80 % vom 1RM. Die Sicherheit der Belege ist niedrig.', s: ['llanosrad'] } ] },
+    { t: 'Klettern', k: 'klettern', items: [
+      { ev: 'mixed', h: 'Zusätzliches Krafttraining', d: '5 Studien mit 110 Kletterern: Kletterspezifisches Krafttraining verbesserte Klettertests mehr als Klettern allein (Effekt 0,57). Ob man dadurch schwerer klettert, ist weniger klar.', s: ['stien'] },
+      { ev: 'rule', h: 'Finger langsam steigern', d: 'Finger und Schultern sind beim Klettern am häufigsten verletzt. Griffbrett und Campusboard sind nichts für den Anfang und stehen deshalb nicht in den Vorlagen.', s: ['saeter'] } ] },
+    { t: 'Skifahren', k: 'ski', items: [
+      { ev: 'mixed', h: '20 Minuten pro Woche für Knie und Rücken', d: '129 junge Rennläufer: Mit Nordics, einbeinigen Kniebeugen und Rumpfübungen gab es rund ein Drittel weniger Verletzungen. Verglichen wurde mit einer früheren Gruppe, nicht per Los.', s: ['schoeb'] } ] },
     { t: 'Trainings pro Sportart', k: 'sportarten', items: [
       { ev: 'rule', h: 'Die Zusammenstellung', d: 'Welche Übungen in einem Vorschlag stehen, hat Gymmie aus den Studien und Trainerumfragen oben zusammengestellt. Genau diese Trainings wurden nicht als Ganzes untersucht.', s: [] },
       { ev: 'rule', h: 'Krafttag und Sporttag trennen', d: 'Schwere Beine am besten nicht am Tag vor einem Spiel, Wettkampf oder harten Lauf. Bei wenig Zeit lieber 2 gute Krafttage als 4 halbe.', s: [] } ] },
@@ -218,6 +275,13 @@
     vandyk: { a: 'van Dyk N et al.', y: 2019, t: 'Including the Nordic hamstring exercise in injury prevention programmes halves the rate of hamstring injuries: a systematic review and meta-analysis of 8459 athletes', j: 'Br J Sports Med 53(21):1362', u: 'https://doi.org/10.1136/bjsports-2018-100045', r: 'Zusammenfassung' },
     haroy: { a: 'Harøy J et al.', y: 2019, t: 'The Adductor Strengthening Programme prevents groin problems among male football players', j: 'Br J Sports Med 53(3):145–152', u: 'https://doi.org/10.1136/bjsports-2017-098937', r: 'Zusammenfassung' },
     lindblom: { a: 'Lindblom H, Sonesson S, Torvaldsson K, Waldén M, Hägglund M', y: 2023, t: 'Extended Knee Control programme lowers weekly hamstring, knee and ankle injury prevalence', j: 'Br J Sports Med 57(2):83–90, Titel gekürzt', u: 'https://doi.org/10.1136/bjsports-2022-105890', r: 'Volltext in Auszügen' },
+    deng: { a: 'Deng N, Soh KG, Xu F, Yang X', y: 2025, t: 'The effects of strength and conditioning interventions on serve speed in tennis players: a systematic review and meta-analysis', j: 'Front Physiol', u: 'https://pmc.ncbi.nlm.nih.gov/articles/PMC11747802/', r: 'Volltext in Auszügen' },
+    hadji: { a: 'Hadjisavvas S et al.', y: 2024, t: 'Can resistance training improve throwing performance in handball players? A systematic review and meta-analysis', j: 'BMC Sports Sci Med Rehabil 16:85', u: 'https://pmc.ncbi.nlm.nih.gov/articles/PMC11020874/', r: 'Volltext in Auszügen' },
+    fone: { a: 'Fone L, van den Tillaar R', y: 2022, t: 'Effect of Different Types of Strength Training on Swimming Performance in Competitive Swimmers: A Systematic Review', j: 'Sports Med Open 8:19', u: 'https://pmc.ncbi.nlm.nih.gov/articles/PMC8804114/', r: 'Volltext in Auszügen' },
+    llanosrad: { a: 'Llanos-Lagos C, Ramirez-Campillo R, Sáez de Villarreal E', y: 2025, t: 'Heavy strength training effects on physiological determinants of endurance cyclist performance: a systematic review with meta-analysis', j: 'Eur J Appl Physiol', u: 'https://pmc.ncbi.nlm.nih.gov/articles/PMC12881108/', r: 'Volltext in Auszügen' },
+    stien: { a: 'Stien N et al.', y: 2023, t: 'Effects of climbing- and resistance-training on climbing-specific performance: a systematic review and meta-analysis', j: 'Biol Sport 40(1)', u: 'https://pmc.ncbi.nlm.nih.gov/articles/PMC9806751/', r: 'Volltext in Auszügen' },
+    saeter: { a: 'Saeterbakken AH et al.', y: 2024, t: 'The Connection Between Resistance Training, Climbing Performance, and Injury Prevention', j: 'Sports Med Open 10:10', u: 'https://pmc.ncbi.nlm.nih.gov/articles/PMC10798940/', r: 'Volltext in Auszügen' },
+    schoeb: { a: 'Schoeb T et al.', y: 2022, t: 'The ISPAInt Injury Prevention Programme for Youth Competitive Alpine Skiers: A Controlled 12-Month Experimental Study in a Real-World Training Setting', j: 'Front Physiol 13:826212', u: 'https://pmc.ncbi.nlm.nih.gov/articles/PMC8929391/', r: 'Volltext in Auszügen' },
     beere: { a: 'Beere M, Jeffreys I, Lewis N', y: 2020, t: 'Strength and conditioning provision and practices in elite male football', j: 'Professional Strength & Conditioning 58', u: 'https://cdn.uksca.org.uk/assets/pdfs/UkscaIqPdfs/strength-and-conditioning-provision-and-practices-in-elite-male-football-637374833599803487.pdf', r: 'Volltext in Auszügen' },
     ramirezbb: { a: 'Ramirez-Campillo R, García-Hermoso A, Moran J et al.', y: 2022, t: 'The effects of plyometric jump training on physical fitness attributes in basketball players: A meta-analysis', j: 'J Sport Health Sci 11(6):656–670', u: 'https://doi.org/10.1016/j.jshs.2020.12.005', r: 'Volltext in Auszügen' },
     simenz: { a: 'Simenz CJ et al.', y: 2005, t: 'Strength and Conditioning Practices of National Basketball Association Strength and Conditioning Coaches', j: 'J Strength Cond Res 19(3):495–504', u: 'https://paulogentil.com/pdf/Strength%20and%20Conditioning%20Practices%20of%20National%20Basketball%20Association%20Strength%20and%20Conditioning%20Coaches.pdf', r: 'Volltext in Auszügen' },
