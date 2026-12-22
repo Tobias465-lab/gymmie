@@ -203,3 +203,4 @@ details.meter>summary{display:block;min-height:0;font-weight:400;color:inherit}d
 .kleg{display:flex;flex-wrap:wrap;justify-content:center;gap:4px 12px;margin-top:12px;font-size:13px;color:var(--mute)}.kleg span{display:inline-flex;align-items:center;gap:5px}.kleg i{width:11px;height:11px;border-radius:50%}
 .kleg .str{background:repeating-linear-gradient(45deg,var(--r4) 0 2px,var(--kf0) 2px 4px)}
 .stats p{font-weight:650;margin-top:3px}.kcmp td:last-child,.kcmp th:last-child{text-align:left}.kcmp .win{font-weight:700;color:var(--good)}
+.cal .near{background:var(--warn);color:var(--bg)}.cal .low{background:var(--bad);color:var(--bg)}

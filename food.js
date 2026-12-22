@@ -53,7 +53,7 @@
       const en = t.p * 4 + t.c * 4 + t.f * 9, line = (n, val, unit, k, share) => `<tr><td>${n}${t.miss[k] ? ' *' : ''}</td><td>${nf(val)} ${unit}${share && en && !t.miss.c && !t.miss.f ? ` <span class="mute">(${Math.round(share / en * 100)} %)</span>` : ''}</td></tr>`;
       const quick = `<p class="small mute">Zählt sofort zum Tagesziel, auch ohne Mahlzeit.</p><div class="chips eq" style="margin-top:10px">${[10, 20, 30, 40].map(n => `<button data-a="padd" data-v="${n}">+${n}&nbsp;g</button>`).join('')}</div>
         <div class="btns" style="margin-top:10px"><button class="btn" data-a="padd" data-v="-10" ${v <= t.p ? 'disabled' : ''}>10 g weniger</button><button class="btn" data-a="pfull" ${v >= g ? 'disabled' : ''}>Ziel erreicht</button></div>`;
-      openSheet(head('Essen') + dayChips() + `<div id="food" class="card eat"><p class="big">${nf(v)} <small>von ${g} g Protein</small></p><div class="bar"><i style="width:${Math.min(100, v / g * 100)}%"></i></div>
+      openSheet(head('Essen') + app.dayToggle('fcal') + `<div id="food" class="card eat"><p class="big">${nf(v)} <small>von ${g} g Protein</small></p><div class="bar"><i style="width:${Math.min(100, v / g * 100)}%"></i></div>
           <div class="tiles">${tile(nf(veg), 'von ' + VEG + ' Portionen', 'Obst, Gemüse', veg / VEG)}${tile(nf(Math.round(t.b)), 'von ' + FIBER + ' g', 'Ballaststoffe', t.b / FIBER)}${tile(nf(Math.round(t.k)), kg ? 'von ' + nf(kg) + ' kcal' : 'kcal', '<button class="txt" data-a="kcal">' + (kg ? 'Kalorien ✎' : 'Ziel setzen') + '</button>', kg ? t.k / kg : null)}</div></div>
         <p class="tipp">${tip(list, v, g)}</p>
         ${menu(Object.entries(SLOT).map(([k, n]) => { const l = list.filter(f => slotOf(f) === k); return row('fmeal', k, n, l.length ? nf(total(l).p) + ' g Protein' : 'Eintragen', false, l.map(f => f.name).join(' · ')); }))}
@@ -64,17 +64,12 @@
     }
 
     /* ---------- Kalender ---------- */
-    let month = null;
     function calSheet(m) {
-      run++; const L = app.L, st = app.state(), t = app.today(); month = m || month || gdate().slice(0, 7);
-      const M = L.proteinMonth(st, month, t), go = n => { const d = new Date(month + '-15T12:00:00'); d.setMonth(d.getMonth() + n); return L.dstr(d).slice(0, 7); }, prev = go(-1), next = go(1), name = L.pdate(month + '-01').toLocaleDateString('de-DE', { month: 'long', year: 'numeric' });
-      const cell = x => `<button data-a="cday" data-v="${x.date}" class="${x.ok ? 'done' : x.any ? 'part' : ''} ${x.date === t ? 'now' : ''}" ${x.future ? 'disabled' : ''} aria-label="${L.pdate(x.date).toLocaleDateString('de-DE', { day: 'numeric', month: 'long' })}: ${x.ok ? 'Ziel erreicht, ' + nf(x.v) + ' g' : x.any ? nf(x.v) + ' von ' + x.goal + ' g' : 'kein Eintrag'}">${+x.date.slice(8)}${x.ok ? '<i>✓</i>' : x.any ? `<i>${Math.round(x.v / x.goal * 100)} %</i>` : ''}</button>`;
-      openSheet(head('Kalender', ['fday']) + `<div class="calh"><button data-a="cmon" data-v="${prev}" ${prev < L.addDays(t, -730).slice(0, 7) ? 'disabled' : ''} aria-label="Monat zurück">‹</button><h3 aria-live="polite">${name}</h3><button data-a="cmon" data-v="${next}" ${next > t.slice(0, 7) ? 'disabled' : ''} aria-label="Monat vor">›</button></div>
-        <div class="cal"><span>Mo</span><span>Di</span><span>Mi</span><span>Do</span><span>Fr</span><span>Sa</span><span>So</span>${'<span></span>'.repeat(L.wd(month + '-01'))}${M.days.map(cell).join('')}</div>
-        <div class="card" style="margin-top:16px">${M.any ? `<p><b>${M.ok} von ${M.of} ${M.of === 1 ? 'Tag' : 'Tagen'} geschafft</b></p><p class="small mute" style="margin-top:4px">An ${M.any} ${M.any === 1 ? 'Tag' : 'Tagen'} eingetragen, im Schnitt ${nf(M.avg)} g Protein.</p>` : '<p class="mute">In diesem Monat ist noch nichts eingetragen.</p>'}</div>
-        <p class="small mute" style="margin-top:12px">Grün heißt, du hast dein Protein-Ziel erreicht. Tippe auf einen Tag, um ihn anzusehen oder etwas nachzutragen.</p>`);
+      run++; const L = app.L, M = L.proteinMonth(app.state(), m, app.today());
+      app.calendar({ back: 'fday', month: m, days: M.days, mon: 'cmon', day: 'cday', cell: x => [x.ok ? 'done' : x.any ? 'part' : '', x.ok ? '✓' : x.any ? Math.round(x.v / x.goal * 100) + ' %' : '', x.ok ? 'Ziel erreicht, ' + nf(x.v) + ' g' : nf(x.v) + ' von ' + x.goal + ' g'],
+        sum: M.any && `<p><b>${M.ok} von ${M.of} ${M.of === 1 ? 'Tag' : 'Tagen'} geschafft</b></p><p class="small mute" style="margin-top:4px">An ${M.any} ${M.any === 1 ? 'Tag' : 'Tagen'} eingetragen, im Schnitt ${nf(M.avg)} g Protein.</p>`,
+        hint: 'Grün heißt, du hast dein Protein-Ziel erreicht. Tippe auf einen Tag, um ihn anzusehen oder etwas nachzutragen.' });
     }
-    const ago = () => app.ago(), dayChips = () => `<div class="chips eq" style="margin-bottom:16px">${['Heute', 'Gestern'].map((n, i) => `<button data-a="gd" data-v="${i}" aria-pressed="${ago() === i}">${n}</button>`).join('')}<button data-a="fcal" aria-pressed="${ago() > 1}">${ago() > 1 ? app.L.pdate(gdate()).toLocaleDateString('de-DE', { day: 'numeric', month: 'short' }) : 'Kalender'}</button></div>${ago() > 1 ? '<p class="small mute" style="margin:-6px 0 14px">Nachträge zählen hier für den Kalender, aber nicht mehr für Serie und Punkte.</p>' : ''}`;
 
     /* ---------- Kalorienziel, freiwillig: erst das Ziel, dann der Vorschlag ---------- */
     let fromProfile = false, est = null, plan = null, aim = null;

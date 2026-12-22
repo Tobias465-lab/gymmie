@@ -528,20 +528,26 @@
     const r = st.days[date] || {}, goal = (date < addDays(today, -1) && r.pg) || proteinGoal(st, date), v = r.protein || 0;
     return { v, goal, ok: v > 0 && (v >= goal || !!(r.ok && r.ok[2])), any: v > 0 };
   };
-  const proteinMonth = (st, month, today) => {
-    const first = Object.keys(st.days).filter(d => st.days[d].protein > 0).sort()[0], o = { days: [], ok: 0, any: 0, of: 0, avg: null }; let sum = 0;
+  /* Schlaf: near ist bis 1,5 Stunden unter dem Ziel (Faustregel), low noch weniger. */
+  const sleepDay = (st, date, today) => {
+    const r = st.days[date] || {}, goal = (date < addDays(today, -1) && r.sg) || st.settings.sleepGoal, v = r.sleep, any = v != null, ok = any && (v >= goal || !!(r.ok && r.ok[1]));
+    return { v: any ? v : 0, goal, any, ok, level: !any ? null : ok ? 'good' : v >= goal - 1.5 ? 'near' : 'low' };
+  };
+  const monthOf = (st, month, today, of, dec) => {
+    const first = Object.keys(st.days).filter(d => of(st, d, today).any).sort()[0], o = { days: [], ok: 0, any: 0, of: 0, avg: null }; let sum = 0;
     for (let d = month + '-01'; d.slice(0, 7) === month; d = addDays(d, 1)) {
-      const x = { date: d, future: d > today, ...proteinDay(st, d, today) }; o.days.push(x);
+      const x = { date: d, future: d > today, ...of(st, d, today) }; o.days.push(x);
       if (x.any) { o.any++; sum += x.v; } if (x.ok) o.ok++; if (first && d >= first && d <= today && (d < today || x.any)) o.of++;
     }
-    if (o.any) o.avg = Math.round(sum / o.any); return o;
+    if (o.any) o.avg = Math.round(sum / o.any * dec) / dec; return o;
   };
+  const proteinMonth = (st, month, today) => monthOf(st, month, today, proteinDay, 1), sleepMonth = (st, month, today) => monthOf(st, month, today, sleepDay, 10);
   const okList = (st, date) => { const g = goals(st, date); return [g.train.ok, g.sleep.ok, g.protein.ok]; };
   /* Nach jeder Änderung aufrufen: hält das Ergebnis von heute (oder gestern) fest. */
   const sync = (st, date) => {
     const had = st.days[date];
     if (!had && !st.sets.some(s => s.date === date) && !(st.games || []).some(g => g.date === date)) return;
-    st.days[date] = { sleep: null, protein: null, fin: false, swap: null, ...had, pg: proteinGoal(st, date), ok: okList(st, date) };
+    st.days[date] = { sleep: null, protein: null, fin: false, swap: null, ...had, pg: proteinGoal(st, date), sg: st.settings.sleepGoal, ok: okList(st, date) };
   };
   /* Serie: Tage in Folge mit allen 3 Zielen. Alle 7 Tage gibt es einen Joker (höchstens 2), der einen verpassten Tag rettet. */
   const dayStreak = (st, today) => {
@@ -731,6 +737,7 @@
       const d = raw.days[k]; if (!isDate(k) || !d || typeof d !== 'object') { dropped++; continue; }
       o.days[k] = { sleep: num(d.sleep, 0, 24), protein: num(d.protein, 0, 1000), fin: !!d.fin, swap: Number.isInteger(d.swap) ? num(d.swap, 0, 6) : null, ok: Array.isArray(d.ok) && d.ok.length === 3 ? d.ok.map(Boolean) : [false, false, false] };
       if (num(d.pg, 1, 1200)) o.days[k].pg = num(d.pg, 1, 1200);
+      if (num(d.sg, 5, 12)) o.days[k].sg = d.sg;
       if (d.foto) o.days[k].foto = true;
       if (Array.isArray(d.food)) { const l = d.food.map(cleanFood).filter(Boolean).slice(0, 60); if (l.length) o.days[k].food = l; }
       if (d.one && typeof d.one === 'object') o.days[k].one = cleanDay(d.one);
@@ -783,7 +790,7 @@
     return o;
   };
 
-  const L = { KCAL, AIMS, energy, kcalPlan, kcalCheck, recall, packPlan, readPlan, takePlan, proteinDay, proteinMonth, SPORTS, gameSport, sportsOf, setSports, DAYS, wd, eff, goalOf, restDay, isRest, full, dayPlan, dayItems, emomItems, isBody, emomSets, trainState, proteinGoal, goals, okList, sync, dayStreak, planHints, GOALS, REP_LIMITS, MUSCLES, HELP, WEEK_SETS, WEEK_DAYS, RANKS, RP, isQuality, dstr, pdate, addDays, diffDays, weekStart, isDate, factor, maxReps, bwAt, share, setLoad, setE1, setsOf, sessionsOf, estimate, cfg, plan, status, queue, weekMuscles, weekSets, series, stalled, points, WP, weekScore, trained, settle, rankOf, streak, exRank, uid, blank, clean, merge, nf, kgx, jumpCap, contactsOn, rnd };
+  const L = { KCAL, AIMS, energy, kcalPlan, kcalCheck, recall, packPlan, readPlan, takePlan, proteinDay, proteinMonth, sleepDay, sleepMonth, SPORTS, gameSport, sportsOf, setSports, DAYS, wd, eff, goalOf, restDay, isRest, full, dayPlan, dayItems, emomItems, isBody, emomSets, trainState, proteinGoal, goals, okList, sync, dayStreak, planHints, GOALS, REP_LIMITS, MUSCLES, HELP, WEEK_SETS, WEEK_DAYS, RANKS, RP, isQuality, dstr, pdate, addDays, diffDays, weekStart, isDate, factor, maxReps, bwAt, share, setLoad, setE1, setsOf, sessionsOf, estimate, cfg, plan, status, queue, weekMuscles, weekSets, series, stalled, points, WP, weekScore, trained, settle, rankOf, streak, exRank, uid, blank, clean, merge, nf, kgx, jumpCap, contactsOn, rnd };
   root.L = L;
   if (typeof module !== 'undefined' && module.exports) module.exports = L;
 })(typeof window !== 'undefined' ? window : globalThis);
