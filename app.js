@@ -411,7 +411,7 @@
     if (v === 'plan') return openSheet(head('Aus meinem Plan', back) + menu(st.plan.map((d, i) => L.isRest(d) || i === L.wd(t) ? '' : row('swap', i, dayName(d), L.DAYS[i]))));
     if (v === 'ex') return openSheet(head('Einzelne Übung', back) + menu(L.queue(st, t).map(x => { const i = { plan: L.plan(st, exFor(x.ex.id), t), ex: exFor(x.ex.id) }; return row('go', x.ex.id, x.ex.name, x.state === 'today' ? '✓' : target(i)); })));
     if (v === 'sport') return openSheet(head('Sport eintragen', back) + `<div class="menu">${my.map(k => `<button class="mrow" data-a="game" data-v="${k}" aria-pressed="${didToday(k)}"><span class="grow">${spName(k)}</span><span class="mv">${didToday(k) ? '✓' : ''}</span></button>`).join('')}</div><p class="small mute" style="margin-top:12px">Tippe an, was du heute gemacht hast.</p>`);
-    openSheet(head('Anderes Training') + menu([swapped(t) && row('swap', '', st.plan ? 'Zurück zum geplanten Tag' : 'Training für heute entfernen'), st.plan && row('free', 'plan', 'Aus meinem Plan'), mine().length && row('sports', 'free', mine().length === 1 ? 'Vorlagen für ' + spName(mine()[0]) : 'Vorlagen für Sportarten'), st.exercises.some(e => !e.archived) && row('free', 'ex', 'Einzelne Übung'), my.length && row('free', 'sport', 'Sport eintragen', done.map(spName).join(', ')), st.plan && !L.isRest(L.dayPlan(st, t)) && row('swaprest', '', 'Heute Ruhetag')])); };
+    openSheet(head('Anderes Training') + menu([swapped(t) && row('swap', '', st.plan ? 'Zurück zum geplanten Tag' : 'Training für heute entfernen'), st.plan && st.plan.some((d, i) => !L.isRest(d) && i !== L.wd(t)) && row('free', 'plan', 'Aus meinem Plan'), mine().length && row('sports', 'free', mine().length === 1 ? 'Vorlagen für ' + spName(mine()[0]) : 'Vorlagen für Sportarten'), st.exercises.some(e => !e.archived) && row('free', 'ex', 'Einzelne Übung'), my.length && row('free', 'sport', 'Sport eintragen', done.map(spName).join(', ')), st.plan && !L.isRest(L.dayPlan(st, t)) && row('swaprest', '', 'Heute Ruhetag')])); };
 
   /* ---------- Übungen ---------- */
   function exLists() {
@@ -645,7 +645,7 @@
       try { inc = L.clean(JSON.parse(await f.text())); } catch (e) { return openSheet(head('Import nicht möglich') + `<p>${esc(e instanceof SyntaxError ? 'Die Datei ist keine gültige Gymmie-Sicherung.' : e.message)}</p><p class="mute" style="margin-top:8px">Deine Daten sind unverändert.</p>`); }
       const s = inc.state, any = st.sets.length || st.exercises.length;
       if (!any) return applyImport('replace');
-      openSheet(head('Sicherung laden') + `<p>Die Datei enthält ${s.exercises.length} Übungen und ${s.sets.length} Sätze.${inc.dropped ? ' ' + inc.dropped + ' fehlerhafte Einträge werden ausgelassen.' : ''}</p><button class="btn pri" style="margin-top:14px" data-a="imp" data-v="merge">Zusammenführen</button><p class="small mute" style="margin-top:6px">Behält deine Daten und ergänzt, was fehlt.</p><button class="btn" style="margin-top:14px" data-a="imp" data-v="replace">Alles ersetzen</button><p class="small mute" style="margin-top:6px">Du kannst das danach im Profil einmal rückgängig machen.</p>`);
+      openSheet(head('Sicherung laden') + `<p>Die Datei enthält ${s.exercises.length} ${s.exercises.length === 1 ? 'Übung' : 'Übungen'} und ${s.sets.length} ${s.sets.length === 1 ? 'Satz' : 'Sätze'}.${inc.dropped ? inc.dropped === 1 ? ' 1 fehlerhafter Eintrag wird ausgelassen.' : ' ' + inc.dropped + ' fehlerhafte Einträge werden ausgelassen.' : ''}</p><button class="btn pri" style="margin-top:14px" data-a="imp" data-v="merge">Zusammenführen</button><p class="small mute" style="margin-top:6px">Behält deine Daten und ergänzt, was fehlt.</p><button class="btn" style="margin-top:14px" data-a="imp" data-v="replace">Alles ersetzen</button><p class="small mute" style="margin-top:6px">Du kannst das danach im Profil einmal rückgängig machen.</p>`);
     };
     i.click();
   }
@@ -656,7 +656,7 @@
     if (!st.profile.weights.length) st.profile.weights = kg;
     st.settings.rankSeen = L.rankOf(L.points(st).total).i;
     if (!save()) { st = old; return; }
-    ui.work = false; ui.sel = ui.form = null; closeSheet(); theme(); render(); toast(inc.dropped ? 'Geladen, ' + inc.dropped + ' fehlerhafte Einträge ausgelassen' : 'Daten geladen');
+    ui.work = false; ui.sel = ui.form = null; closeSheet(); theme(); render(); toast(inc.dropped ? 'Geladen, ' + inc.dropped + (inc.dropped === 1 ? ' fehlerhafter Eintrag' : ' fehlerhafte Einträge') + ' ausgelassen' : 'Daten geladen');
   }
 
   const ranksSheet = () => { const p = L.points(st), r = L.rankOf(p.total), w = L.weekScore(st, today()); openSheet(head('Dein Rang') + `<div class="party"><img src="${rankImg(r.i)}" alt="" style="width:150px;height:150px"><h1>${r.name}</h1><p class="mute">${nf(p.total)} Punkte${r.next ? ', noch ' + nf(r.next.at - p.total) + ' bis ' + r.next.name : ''}</p></div>
@@ -675,9 +675,12 @@
   const VIEWS = { ...Object.fromEntries(Object.entries(TABS).map(([k, v]) => [k, v[2]])), wissen: vWissen, koerper: () => koerper.view() };
   const theme = () => { const t = st.settings.theme, d = t === 'auto' ? (matchMedia('(prefers-color-scheme:light)').matches ? 'light' : 'dark') : t; document.documentElement.dataset.theme = d; $('meta[name=theme-color]').content = d === 'light' ? '#eef1f8' : '#0b1020'; };
   matchMedia('(prefers-color-scheme:light)').addEventListener('change', theme);
-  function render(top) {
+  function drawNav() {
     const nav = $('#nav'); nav.hidden = !ready();
     nav.innerHTML = Object.entries(TABS).map(([k, [n, i]]) => `<button data-a="tab" data-v="${k}" ${ui.tab === k || (k === 'profil' && ui.tab === 'wissen') || (k === 'fortschritt' && ui.tab === 'koerper') ? 'aria-current="page"' : ''}><svg viewBox="0 0 24 24" aria-hidden="true">${i}</svg>${n}${k === 'freunde' && social && social.news() ? `<i class="dot" aria-label="${social.news()} neue Anfragen"></i>` : ''}</button>`).join('');
+  }
+  function render(top) {
+    drawNav();
     $('#view').innerHTML = ready() ? VIEWS[ui.tab]() : vStart();
     if (ready() && ui.tab === 'fortschritt') charts();
     markQuick();
@@ -762,7 +765,7 @@
       if (ed.day) { if (!save()) return; render(); if (!de.items.includes(o.id)) de.items.push(o.id); de.view = 'main'; drawDay(); return toast(o.name + ' hinzugefügt'); }
       commit('Übung gespeichert'); },
     earch: () => { const e = ex(ed.id); e.archived = !e.archived; if (ui.sel === e.id) ui.sel = null; commit(e.archived ? 'Archiviert' : 'Wieder aktiv'); },
-    edel: () => { const n = st.sets.filter(s => s.exId === ed.id).length; confirmSheet(ed.name + ' löschen?', n ? 'Dabei gehen auch ' + n + ' eingetragene Sätze verloren.' : 'Es sind noch keine Sätze eingetragen.', 'Löschen', 'edel2'); },
+    edel: () => { const n = st.sets.filter(s => s.exId === ed.id).length; confirmSheet(ed.name + ' löschen?', n ? 'Dabei ' + (n === 1 ? 'geht auch 1 eingetragener Satz' : 'gehen auch ' + n + ' eingetragene Sätze') + ' verloren.' : 'Es sind noch keine Sätze eingetragen.', 'Löschen', 'edel2'); },
     edel2: () => { const s = JSON.stringify(st); st.sets = st.sets.filter(x => x.exId !== ed.id); st.exercises = st.exercises.filter(x => x.id !== ed.id); ui.sel = null; commit(); toast('Übung gelöscht', 'Rückgängig', () => { st = JSON.parse(s); commit(); }); },
     range: v => { ui.range = +v; render(); }, metric: v => { ui.metric = v; render(); },
     psave: () => { const e = readProfile(); if (e) { $('#p-err').textContent = e; $('#p-err').hidden = false; return; } save(); ui.form = null; closeSheet(); render(); toast('Profil gespeichert'); }, psub: profView, pedit: profSheet,
@@ -772,7 +775,7 @@
     export: doExport, import: doImport, imp: applyImport, move: moveSheet,
     movecopy: () => { const no = () => toast('Kopieren ging nicht. Tipp die Adresse bitte ab.'); try { navigator.clipboard.writeText(NEW_URL).then(() => toast('Adresse kopiert'), no); } catch (e) { no(); } },
     undo: () => { try { st = L.clean(JSON.parse(localStorage.getItem(UNDO))).state; localStorage.removeItem(UNDO); } catch (e) { return toast('Rückgängig war nicht möglich'); } theme(); commit('Import rückgängig gemacht'); },
-    wipe: () => confirmSheet('Alle Daten löschen?', 'Profil, Plan, Übungen und ' + st.sets.length + ' Sätze werden von diesem Gerät entfernt.' + (social && social.on() ? ' Du wirst abgemeldet. Dein Konto für Freunde bleibt bestehen, das löschst du unter Freunde.' : '') + ' Das geht nicht rückgängig, außer du hast eine Sicherung.', 'Alles löschen', 'wipe2'),
+    wipe: () => confirmSheet('Alle Daten löschen?', 'Profil, Plan, Übungen und ' + st.sets.length + (st.sets.length === 1 ? ' Satz' : ' Sätze') + ' werden von diesem Gerät entfernt.' + (social && social.on() ? ' Du wirst abgemeldet. Dein Konto für Freunde bleibt bestehen, das löschst du unter Freunde.' : '') + ' Das geht nicht rückgängig, außer du hast eine Sicherung.', 'Alles löschen', 'wipe2'),
     wipe2: () => { if (social) social.forget(); try { Object.keys(localStorage).filter(k => k.startsWith(KEY)).forEach(k => localStorage.removeItem(k)); } catch (e) {} st = L.blank(); em = null; ui.tab = 'heute'; ui.work = false; ui.sel = ui.form = null; stopTimer(); closeSheet(); theme(); render(true); }
   };
   document.addEventListener('click', e => { const b = e.target.closest('[data-a]'); if (b && A[b.dataset.a]) A[b.dataset.a](b.dataset.v, b); });
@@ -816,7 +819,7 @@
     const old = JSON.stringify(st), n = L.takePlan(st, p, days, e => { const l = e.lib && LIB.find(x => x.lib === e.lib), b = l ? fromLib(l) : { id: L.uid(), step: 2.5, baseline: [], baselineDate: null, repMin: null, repMax: null, sets: null, rest: null, std: null, lib: null, note: '', archived: false }; if (l && l.goal !== e.goal) Object.assign(b, { repMin: null, repMax: null, sets: null }); return { ...b, name: e.name, goal: e.goal, muscles: e.muscles, secondary: e.secondary, bwPct: e.bwPct }; });
     ui.tab = 'plan'; ui.seg = 'woche'; ui.work = false; commit(); scrollTo(0, 0);
     toast('Plan übernommen' + (n ? ', ' + n + (n === 1 ? ' neue Übung' : ' neue Übungen') : ''), 'Rückgängig', () => { st = JSON.parse(old); commit('Alter Plan ist wieder da'); });
-  }, $, esc, nf, head, openSheet, closeSheet, toast, rankImg, today, dlong, weekCard, menu, row, fold, photo: (d, on) => setDay(d, r => { if (on) r.foto = true; else delete r.foto; }), state: () => st, render: () => render(), visible: () => ui.tab === 'freunde' && !sheet.open || !!social.news() }); Object.assign(A, social.actions); }
+  }, $, esc, nf, head, openSheet, closeSheet, toast, rankImg, today, dlong, weekCard, menu, row, fold, photo: (d, on) => setDay(d, r => { if (on) r.foto = true; else delete r.foto; }), state: () => st, nav: drawNav, render: () => { readForm(); emRead(); render(); }, visible: () => ui.tab === 'freunde' && !sheet.open }); Object.assign(A, social.actions); }
   food = Food.create({ $, esc, nf, head, row, menu, fold, openSheet, closeSheet, toast, parse, r1, sheet, dayToggle, calendar, gdate, setDay, protSheet, basics: D.FOODS, uid: L.uid, save, state: () => st, energy: L.energy, KCAL: L.KCAL, days: () => st.plan ? st.plan.filter(d => d.items.length || d.vb).length : 0, profile: () => { render(); profView('goals'); }, goal: d => L.proteinDay(st, d, today()).goal, today, go: d => { ui.gd = L.diffDays(d, today()); protSheet(); }, sync: () => { L.sync(st, today()); save(); render(); }, L, kg: d => L.bwAt(st, d) });
   Object.assign(A, food.actions);
   theme(); render();

@@ -186,19 +186,19 @@
       <div class="btns" style="margin-top:12px"><button class="btn" data-a="kme">Angaben ändern</button><button class="btn" data-a="tab" data-v="wissen">Quellen</button></div>`; };
 
     function musSheet(m) {
-      const r = mine()[m], st = state(), t = today();
+      const r = mine()[m], st = state(), t = today(), you = who && sharing().some(f => f.id === who) ? '<p class="small mute" style="margin-bottom:8px">Dein eigener Rang</p>' : '';
+      const fr = sharing().map(f => [f, fromShare(f.data.muscles)[m]]).filter(q => q[1]), pals = fr.length ? `<h3 class="sec">Freunde</h3>${fr.map(([f, q]) => `<div class="setrow"><span>${esc(f.name)}</span><b>${rankTxt(q)}</b></div>`).join('')}` : '';
       const lib = D.LIB.filter(l => l.muscles.includes(m) && refOf({ ...l, std: l.std || null })).slice(0, 5);
       const tips = lib.length ? `<p>${r ? 'Genauer wird es mit' : 'Trag einen Satz ein bei'}: ${lib.map(l => esc(l.name)).join(', ')}.</p>` : '<p>Für diesen Muskel gibt es keine eigene Übung mit Vergleichswerten.</p>';
-      if (!r) return openSheet(head(MUSCLES[m]) + `<p class="mute" style="margin-bottom:10px">Noch keine Daten für einen Rang.</p>${tips}`);
+      if (!r) return openSheet(head(MUSCLES[m]) + `<p class="mute" style="margin-bottom:10px">Noch keine Daten für einen Rang.</p>${tips}${pals}`);
       const x = r.by, go = target(x), why = r.only ? 'Geschätzt, weil der Muskel bei ' + esc(x.ex.name) + ' nur mithilft.' : x.old ? 'Geschätzt, dein letzter Satz ist vom ' + c.dlong(x.date) + '.' : x.prov ? 'Geschätzt aus deinen Startwerten.' : x.rough ? 'Geschätzt aus einem Satz mit vielen Wiederholungen.' : x.mach ? 'Geschätzt, weil Maschinen und Kabel je nach Studio anders schwer sind.' : '';
-      const fr = sharing().map(f => [f, fromShare(f.data.muscles)[m]]).filter(q => q[1]);
       const asks = r.main.filter(q => q.ask);
-      openSheet(head(MUSCLES[m]) + `<div class="row"><img src="${rankImg(r.i)}" alt="" width="84" height="84"><div class="grow"><h3 style="font-size:28px">${RANKS[r.i].name}</h3><div class="bar"><i style="width:${Math.round((r.s - r.i) * 100)}%"></i></div><p class="small mute">${r.i < 6 ? 'Nächste Stufe: ' + RANKS[r.i + 1].name : 'Höchste Stufe'}</p></div></div>
+      openSheet(head(MUSCLES[m]) + you + `<div class="row"><img src="${rankImg(r.i)}" alt="" width="84" height="84"><div class="grow"><h3 style="font-size:28px">${RANKS[r.i].name}</h3><div class="bar"><i style="width:${Math.round((r.s - r.i) * 100)}%"></i></div><p class="small mute">${r.i < 6 ? 'Nächste Stufe: ' + RANKS[r.i + 1].name : 'Höchste Stufe'}</p></div></div>
         ${why ? `<p class="small mute" style="margin-top:10px">${why}</p>` : ''}
         ${go && !r.only ? `<div class="card" style="margin-top:14px"><p class="small mute">Für ${RANKS[r.i + 1].name} zum Beispiel</p><p><b>${esc(x.ex.name)}, ${go}</b></p></div>` : r.only ? `<div style="margin-top:12px">${tips}</div>` : ''}
         ${r.main.length ? `<h3 class="sec">Übungen</h3>${r.main.map(q => `<div class="setrow"><span>${esc(q.ex.name)}${q === x ? ' <span class="small mute">zählt</span>' : ''}</span><b>${q.name}</b></div>`).join('')}` : ''}
         ${asks.map(q => `<label class="f"><span>${esc(q.ex.name)}: Du trägst ein</span><select data-kper="${esc(q.ex.id)}|${m}"><option value="one" ${q.one ? 'selected' : ''}>Gewicht einer Kurzhantel</option><option value="both" ${q.one ? '' : 'selected'}>Gesamtgewicht, Stange oder Maschine</option></select></label>`).join('')}
-        ${fr.length ? `<h3 class="sec">Freunde</h3>${fr.map(([f, q]) => `<div class="setrow"><span>${esc(f.name)}</span><b>${rankTxt(q)}</b></div>`).join('')}` : ''}`);
+        ${pals}`);
     }
     const meSheet = () => { const p = state().profile; openSheet(head('Für faire Stufen') + `<p class="mute">Bleibt auf deinem Gerät und in deiner Sicherung. Freunde sehen es nicht.</p><label class="f"><span>Geschlecht</span><select id="k-sex">${[['', 'Keine Angabe'], ['w', 'Frau'], ['m', 'Mann']].map(([v, n]) => `<option value="${v}" ${(p.sex || '') === v ? 'selected' : ''}>${n}</option>`).join('')}</select></label><label class="f"><span>Geburtsjahr</span><input id="k-born" inputmode="numeric" maxlength="4" value="${p.born || ''}"></label><p class="small mute" style="margin-top:8px">Ohne Angabe rechnet Gymmie mit der Mitte aus Mann und Frau und ohne Alter.</p><p class="err" id="k-err" role="alert" hidden></p><button class="btn pri" style="margin-top:14px" data-a="kmesave">Speichern</button>`); };
 

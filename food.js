@@ -312,7 +312,7 @@
       } catch (e) { if (me === run && $('#sheet').open) note(e.message, other); }
     }
     /* Menge wählen, Werte rechnen sich mit */
-    const calc = () => { const g = parse($('#fp-g').value); if (!(g > 0 && g <= 5000)) return null; const o = { g, p: r1(cur.p * g / 100), k: cur.k == null ? null : Math.round(cur.k * g / 100), v: $('#fp-veg').checked ? r1(g) : 0 }; for (const k of ['c', 'f', 'b']) if (cur[k] != null) o[k] = r1(cur[k] * g / 100); return o; };
+    const calc = () => { const g = parse($('#fp-g').value.trim().replace(/\.(?=\d{3}$)/, '')); if (!(g > 0 && g <= 5000)) return null; const o = { g, p: r1(cur.p * g / 100), k: cur.k == null ? null : Math.round(cur.k * g / 100), v: $('#fp-veg').checked ? r1(g) : 0 }; for (const k of ['c', 'f', 'b']) if (cur[k] != null) o[k] = r1(cur[k] * g / 100); return o; };
     const show = () => { const c = calc(), o = $('#fp-sum'); if (!o) return; o.innerHTML = c ? `${nf(c.p)} <small style="color:inherit">g Protein${c.k == null ? '' : ', ' + nf(c.k) + ' kcal'}</small><span class="small mute" style="display:block;font:14px/1.4 system-ui,sans-serif;margin-top:6px">${[['c', 'Kohlenhydrate'], ['f', 'Fett'], ['b', 'Ballaststoffe']].filter(([k]) => c[k] != null).map(([k, n]) => n + ' ' + nf(c[k]) + ' g').join(', ')}</span>` : '–'; document.querySelectorAll('[data-a=fgram]').forEach(b => b.setAttribute('aria-pressed', !!c && +b.dataset.v === c.g)); };
     function portion(f) {
       cur = f; const opt = [[f.serv, f.unit ? '1 ' + f.unit : 'Portion'], [100, ''], [f.pack, 'Packung']].filter(([g], i, a) => g && a.findIndex(x => x[0] === g) === i);
