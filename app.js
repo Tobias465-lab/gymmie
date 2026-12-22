@@ -296,10 +296,25 @@
     save(); render();
     if (!was && L.full(L.okList(st, today()))) party(); else if (msg) toast(msg);
   }
-  const dayToggle = () => `<div class="chips eq" style="margin-bottom:16px">${['Heute', 'Gestern'].map((n, i) => `<button data-a="gd" data-v="${i}" aria-pressed="${ui.gd === i}">${n}</button>`).join('')}</div>`;
+  const dayMonth = (d, month) => L.pdate(d).toLocaleDateString('de-DE', { day: 'numeric', month });
+  const dayToggle = cal => `<div class="chips eq" style="margin-bottom:16px">${['Heute', 'Gestern'].map((n, i) => `<button data-a="gd" data-v="${i}" aria-pressed="${ui.gd === i}">${n}</button>`).join('')}<button data-a="${cal}" aria-pressed="${ui.gd > 1}">${ui.gd > 1 ? dayMonth(gdate(), 'short') : 'Kalender'}</button></div>${ui.gd > 1 ? '<p class="small mute" style="margin:-6px 0 14px">Nachträge zählen hier für den Kalender, aber nicht mehr für Serie und Punkte.</p>' : ''}`;
+  /* Monatsblatt für Essen und Schlaf. cell liefert [Klasse, Zeichen im Tag, Text zum Vorlesen]. */
+  function calendar({ back, month, days, mon, day, cell, sum, hint }) {
+    const t = today(), go = n => { const d = new Date(month + '-15T12:00:00'); d.setMonth(d.getMonth() + n); return L.dstr(d).slice(0, 7); }, prev = go(-1), next = go(1);
+    const box = x => { const [c, sign, say] = cell(x); return `<button data-a="${day}" data-v="${x.date}" class="${c} ${x.date === t ? 'now' : ''}" ${x.future ? 'disabled' : ''} aria-label="${dayMonth(x.date, 'long')}: ${x.any ? say : 'kein Eintrag'}">${+x.date.slice(8)}${sign ? `<i>${sign}</i>` : ''}</button>`; };
+    openSheet(head('Kalender', [back]) + `<div class="calh"><button data-a="${mon}" data-v="${prev}" ${prev < L.addDays(t, -730).slice(0, 7) ? 'disabled' : ''} aria-label="Monat zurück">‹</button><h3 aria-live="polite">${L.pdate(month + '-01').toLocaleDateString('de-DE', { month: 'long', year: 'numeric' })}</h3><button data-a="${mon}" data-v="${next}" ${next > t.slice(0, 7) ? 'disabled' : ''} aria-label="Monat vor">›</button></div>
+      <div class="cal">${L.DAYS.map(n => `<span>${n.slice(0, 2)}</span>`).join('')}${'<span></span>'.repeat(L.wd(month + '-01'))}${days.map(box).join('')}</div>
+      <div class="card" style="margin-top:16px">${sum || '<p class="mute">In diesem Monat ist noch nichts eingetragen.</p>'}</div><p class="small mute" style="margin-top:12px">${hint}</p>`);
+  }
+  function sleepCal(month) {
+    const M = L.sleepMonth(st, month, today()), n = k => M.days.filter(x => x.level === k).length;
+    calendar({ back: 'sback', month, days: M.days, mon: 'smon', day: 'sday', cell: x => [x.any ? { good: 'done', near: 'near', low: 'low' }[x.level] : '', x.any ? nf(r1(x.v)) + ' h' : '', nf(x.v) + ' Stunden, Ziel ' + nf(x.goal)],
+      sum: M.any && `<p><b>Im Schnitt ${nf(M.avg)} Stunden pro Nacht</b></p><p class="small mute" style="margin-top:4px">${M.any} ${M.any === 1 ? 'Nacht' : 'Nächte'} eingetragen: ${n('good')} grün, ${n('near')} orange, ${n('low')} rot.</p>`,
+      hint: 'Grün heißt Schlafziel erreicht, orange bis 1,5 Stunden zu wenig, rot noch weniger. Tippe auf einen Tag, um ihn anzusehen oder nachzutragen.' });
+  }
   let gs = null;
   function sleepSheet() { gs = 'sleep'; const d = gdate(), r = st.days[d] || {}, last = Object.keys(st.days).sort().reverse().map(k => st.days[k].sleep).find(v => v != null);
-    openSheet(head('Schlaf') + dayToggle() + `<p class="mute" style="margin-bottom:10px">Wie lange hast du in der Nacht auf ${ui.gd ? 'gestern' : 'heute'} geschlafen? Dein Ziel: ${nf(st.settings.sleepGoal)} Stunden.</p>${numField('g-sleep', 'Stunden', nf(r.sleep != null ? r.sleep : last != null ? last : st.settings.sleepGoal), 0.5)}<p class="err" id="g-err" role="alert" hidden></p><button class="btn pri" style="margin-top:14px" data-a="sleepsave">Speichern</button>`); }
+    openSheet(head('Schlaf') + dayToggle('scal') + `<p class="mute" style="margin-bottom:10px">Wie lange hast du in der Nacht auf ${ui.gd > 1 ? 'den ' + dayMonth(d, 'long') : ui.gd ? 'gestern' : 'heute'} geschlafen? Dein Ziel: ${nf(L.sleepDay(st, d, today()).goal)} Stunden.</p>${numField('g-sleep', 'Stunden', nf(r.sleep != null ? r.sleep : last != null ? last : st.settings.sleepGoal), 0.5)}<p class="err" id="g-err" role="alert" hidden></p><button class="btn pri" style="margin-top:14px" data-a="sleepsave">Speichern</button>${r.sleep != null ? '<button class="btn" style="margin-top:10px" data-a="sleepdel">Eintrag löschen</button>' : ''}`); }
   const r1 = v => Math.round(v * 10) / 10;
   let food = null; // food.js, wird unten verbunden
   const protSheet = () => { gs = 'prot'; food.day(); };
@@ -691,7 +706,9 @@
     dopt: v => { dread(); de.opt = de.opt.includes(v) ? de.opt.filter(x => x !== v) : [...de.opt, v]; drawDay(); },
     demom: () => { dread(); de.emom = de.emom ? null : 5; drawDay(); },
     gsleep: () => { ui.gd = 0; sleepSheet(); }, gprot: () => { ui.gd = 0; protSheet(); }, gd: v => { ui.gd = +v; gs === 'sleep' ? sleepSheet() : protSheet(); },
-    sleepsave: () => { const v = parse($('#g-sleep').value); if (!(v >= 0 && v <= 24)) { $('#g-err').textContent = 'Trag die Stunden als Zahl ein, zum Beispiel 7,5.'; $('#g-err').hidden = false; return; } closeSheet(); setDay(gdate(), r => r.sleep = v, 'Schlaf gespeichert'); },
+    sleepsave: () => { const v = parse($('#g-sleep').value); if (!(v >= 0 && v <= 24)) { $('#g-err').textContent = 'Trag die Stunden als Zahl ein, zum Beispiel 7,5.'; $('#g-err').hidden = false; return; } closeSheet(); setDay(gdate(), r => r.sleep = v, 'Schlaf gespeichert'); if (ui.gd > 1) sleepCal(gdate().slice(0, 7)); },
+    sleepdel: () => { const d = gdate(), v = st.days[d].sleep, put = x => { ui.gd = L.diffDays(d, today()); setDay(d, r => r.sleep = x); }; closeSheet(); put(null); toast('Schlaf gelöscht', 'Rückgängig', () => put(v)); },
+    scal: () => sleepCal(gdate().slice(0, 7)), smon: sleepCal, sback: () => sleepSheet(), sday: v => { ui.gd = L.diffDays(v, today()); sleepSheet(); },
     padd: v => { const d = gdate(); let done = false; setDay(d, r => { r.protein = Math.max(r1((r.food || []).reduce((a, f) => a + f.p, 0)), Math.min(1000, r1((r.protein || 0) + Number(v)))); }); done = sheet.querySelector('.party'); if (!done) protSheet(); },
     pfull: () => { const d = gdate(); setDay(d, r => r.protein = Math.max(r.protein || 0, L.proteinDay(st, d, today()).goal)); if (!sheet.querySelector('.party')) protSheet(); },
     ggsave: () => { const a = parse($('#g-s').value), b = parse($('#g-p').value); if (!(a >= 5 && a <= 12) || !(b >= .8 && b <= 3)) { $('#gg-err').textContent = 'Schlaf: 5 bis 12 Stunden. Protein: 0,8 bis 3 g pro kg.'; $('#gg-err').hidden = false; return; } st.settings.sleepGoal = a; st.settings.proteinPerKg = b; save(); closeSheet(); render(); toast('Ziele gespeichert'); },
@@ -792,7 +809,7 @@
     ui.tab = 'plan'; ui.seg = 'woche'; ui.work = false; commit(); scrollTo(0, 0);
     toast('Plan übernommen' + (n ? ', ' + n + (n === 1 ? ' neue Übung' : ' neue Übungen') : ''), 'Rückgängig', () => { st = JSON.parse(old); commit('Alter Plan ist wieder da'); });
   }, $, esc, nf, head, openSheet, closeSheet, toast, rankImg, today, dlong, weekCard, menu, row, fold, photo: (d, on) => setDay(d, r => { if (on) r.foto = true; else delete r.foto; }), state: () => st, render: () => render(), visible: () => ui.tab === 'freunde' && !sheet.open || !!social.news() }); Object.assign(A, social.actions); }
-  food = Food.create({ $, esc, nf, head, row, menu, fold, openSheet, closeSheet, toast, parse, r1, sheet, dayToggle, gdate, setDay, protSheet, basics: D.FOODS, uid: L.uid, save, state: () => st, energy: L.energy, KCAL: L.KCAL, days: () => st.plan ? st.plan.filter(d => d.items.length || d.vb).length : 0, profile: () => { render(); profView('goals'); }, goal: d => L.proteinDay(st, d, today()).goal, today, ago: () => ui.gd, go: d => { ui.gd = L.diffDays(d, today()); protSheet(); }, sync: () => { L.sync(st, today()); save(); render(); }, L, kg: d => L.bwAt(st, d) });
+  food = Food.create({ $, esc, nf, head, row, menu, fold, openSheet, closeSheet, toast, parse, r1, sheet, dayToggle, calendar, gdate, setDay, protSheet, basics: D.FOODS, uid: L.uid, save, state: () => st, energy: L.energy, KCAL: L.KCAL, days: () => st.plan ? st.plan.filter(d => d.items.length || d.vb).length : 0, profile: () => { render(); profView('goals'); }, goal: d => L.proteinDay(st, d, today()).goal, today, go: d => { ui.gd = L.diffDays(d, today()); protSheet(); }, sync: () => { L.sync(st, today()); save(); render(); }, L, kg: d => L.bwAt(st, d) });
   Object.assign(A, food.actions);
   theme(); render();
   if (broken) toast('Dieser Browser erlaubt kein Speichern. Öffne Gymmie nicht im privaten Modus.');
