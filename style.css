@@ -69,7 +69,7 @@ fieldset{border:0;padding:0;margin:16px 0 0;min-width:0}legend{font-size:14px;co
 .two{display:grid;grid-template-columns:1fr 1fr;gap:10px}.three{display:grid;grid-template-columns:1.2fr 1fr 1fr 44px;gap:8px;align-items:end;margin-top:8px}
 .check{display:flex;gap:12px;align-items:center;min-height:48px;margin-top:8px}.check input{width:24px;height:24px;accent-color:var(--acc);flex:none}
 .err{color:var(--bad);font-weight:600;margin-top:10px}
-dialog{border:0;color:var(--ink);background:var(--bg);width:100%;max-width:560px;max-height:92dvh;margin:auto auto 0;border-radius:24px 24px 0 0;padding:18px 16px calc(24px + env(safe-area-inset-bottom));overflow:auto;overscroll-behavior:contain}
+dialog{border:0;color:var(--ink);background:var(--bg);width:100%;max-width:560px;max-height:calc(92dvh/var(--z,1));margin:auto auto 0;border-radius:24px 24px 0 0;padding:18px 16px calc(24px + env(safe-area-inset-bottom));overflow:auto;overscroll-behavior:contain}
 dialog::backdrop{background:#000a}
 .head{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-bottom:12px}
 .x{width:44px;height:44px;border-radius:50%;background:var(--card2);font-size:22px;text-align:center;flex:none}
@@ -79,9 +79,10 @@ nav button{flex:1;max-width:112px;min-height:60px;display:flex;flex-direction:co
 nav svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
 nav [aria-current]{color:var(--ink)}nav [aria-current] svg{stroke:var(--acc);filter:none}
 :root[data-theme=light] nav [aria-current] svg{stroke:var(--chart)}
-.timer{position:sticky;top:calc(8px + env(safe-area-inset-top));margin:calc(8px + env(safe-area-inset-top)) auto 0;width:calc(100% - 24px);max-width:536px;background:var(--acc);color:var(--onacc);border-radius:16px;padding:6px 8px 6px 16px;display:flex;align-items:center;gap:8px;z-index:6;box-shadow:0 8px 24px #0006}
-.timer b{font:700 32px/1 var(--num);font-variant-numeric:tabular-nums;flex:1}
-.timer button{min-height:44px;padding:0 13px;border-radius:11px;background:#0000001c;font-weight:650}
+.timer{position:sticky;top:calc(8px + env(safe-area-inset-top));margin:calc(8px + env(safe-area-inset-top)) auto 0;width:calc(100% - 24px);max-width:536px;background:var(--acc);color:var(--onacc);border-radius:16px;padding:8px 8px 12px 14px;display:flex;align-items:center;gap:8px;z-index:6;box-shadow:0 8px 24px #0006;overflow:hidden}
+.timer div{flex:1;min-width:0}.timer b{display:block;font:700 36px/1 var(--num);font-variant-numeric:tabular-nums}.timer span{font-size:13px;font-weight:600;font-variant-numeric:tabular-nums}
+.timer button{min-height:46px;padding:0 12px;border-radius:12px;background:#0000001c;font-weight:650}.timer .go{background:var(--onacc);color:var(--acc)}
+.timer i{position:absolute;left:0;bottom:0;height:5px;background:var(--onacc)}
 .toast{position:fixed;left:50%;transform:translateX(-50%);bottom:auto;top:calc(10px + env(safe-area-inset-top));margin:0;border:0;width:max-content;max-width:calc(100% - 32px);background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:14px;z-index:20;font-weight:600;display:flex;gap:14px;align-items:center}
 .toast button{min-height:40px;text-decoration:underline;font-weight:700}
 /* Diagramm */
@@ -128,7 +129,7 @@ details>summary::after{content:"▾";margin-left:6px}details[open]>summary::afte
 nav button{position:relative}nav .dot{position:absolute;top:8px;left:calc(50% + 10px);width:10px;height:10px;border-radius:50%;background:var(--bad)}
 .item .pos{font:700 20px/1 var(--num);min-width:22px;text-align:center;color:var(--mute);flex:none}.item.mine{outline:2px solid var(--acc);outline-offset:-2px}
 /* Gym-Fotos */
-.photo{display:block;width:100%;max-height:60vh;min-height:200px;object-fit:contain;background:#000;border-radius:16px}
+.photo{display:block;width:100%;max-height:calc(60vh/var(--z,1));min-height:200px;object-fit:contain;background:#000;border-radius:16px}
 .shots{display:flex;gap:10px;overflow-x:auto;padding-bottom:6px}
 .shots button{flex:0 0 132px;text-align:left;display:flex;flex-direction:column}
 .shots img{width:132px;height:160px;object-fit:cover;border-radius:14px;background:var(--card2);margin-bottom:6px}
@@ -148,7 +149,7 @@ nav button{position:relative}nav .dot{position:absolute;top:8px;left:calc(50% + 
 .head .grow{flex:1;min-width:0}.btns>.btn:only-child{grid-column:1/-1}
 select.mini{max-width:58%;min-height:40px;border-radius:11px;border:1px solid var(--line);background:var(--card2);padding:4px 8px}
 .aim{font:700 26px/1.15 var(--num);color:#ffd21f;margin:12px 0 3px}
-body:has(#timer:not([hidden])) main{padding-top:14px}#timer:not([hidden])~.toast{top:calc(74px + env(safe-area-inset-top))}
+body:has(#timer:not([hidden])) main{padding-top:14px}#timer:not([hidden])~.toast{top:calc(92px + env(safe-area-inset-top))}
 .toast:not(:has(button)){pointer-events:none}
 .ask{margin-top:16px}.ask #sp-list{display:none;margin-top:8px}.ask:has(#sp-yes:checked) #sp-list{display:flex}
 details.meter>summary{display:block;min-height:0;font-weight:400;color:inherit}details.meter>summary::after{display:none}details.meter .bar{display:block}details.meter p{margin-top:5px}
@@ -156,3 +157,9 @@ details.meter>summary{display:block;min-height:0;font-weight:400;color:inherit}d
 .stick{position:sticky;bottom:calc(-24px - env(safe-area-inset-bottom));margin:16px -16px calc(-24px - env(safe-area-inset-bottom));padding:10px 16px calc(24px + env(safe-area-inset-bottom));background:var(--bg)}
 .btns>.btn.pri{margin:0}
 .ren{min-height:44px;text-align:left}
+/* Tastatur offen: Blatt und Knöpfe bleiben darüber */
+.kb nav{display:none}.kb main{padding-bottom:calc(var(--kh) + 24px)}
+.kb dialog{top:var(--vb);bottom:auto;margin-top:0;margin-bottom:0;transform:translateY(-100%);max-height:calc(var(--vb) - var(--vt) - 8px - env(safe-area-inset-top));padding-bottom:12px}
+.kb dialog>.btn.pri,.kb dialog>form>.btn.pri,.kb dialog>.btns{position:sticky;bottom:0;z-index:2;background-color:var(--bg);box-shadow:0 8px 0 8px var(--bg)}.kb dialog>.btn.pri,.kb dialog>form>.btn.pri{background-color:var(--acc)}
+.kb .toast{margin-top:var(--vt)}
+.chips.sub{margin-top:8px;padding-top:8px;border-top:1px solid var(--line)}

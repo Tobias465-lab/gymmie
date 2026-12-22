@@ -30,6 +30,18 @@
   st = load();
   window.addEventListener('storage', e => { if (e.key === KEY) { st = load(); render(); } });
 
+  /* ---------- Desktop-Ansicht am Handy ----------
+     Ist in Chrome am Android-Handy die Desktop-Ansicht an, tut der Browser so, als wäre der Schirm 980 Pixel breit, und alles wird winzig.
+     Die Bildschirmbreite verrät das. Dann vergrößern wir die App um denselben Faktor. */
+  const root = document.documentElement;
+  let zoom = 1;
+  const fitScreen = () => {
+    const w = innerWidth > innerHeight ? Math.max(screen.width, screen.height) : Math.min(screen.width, screen.height), z = navigator.maxTouchPoints > 0 && w > 0 && innerWidth / w > 1.3 ? Math.min(4, innerWidth / w) : 1;
+    if (Math.abs(z - zoom) < .01) return;
+    zoom = z; root.style.zoom = z === 1 ? '' : z; root.style.setProperty('--z', z);
+  };
+  fitScreen(); addEventListener('resize', fitScreen);
+
   /* ---------- Zustand der Oberfläche ---------- */
   const ui = { tab: 'heute', work: false, seg: 'woche', gd: 0, sel: null, form: null, prog: null, metric: null, range: 90, day: today() };
   const ex = id => st.exercises.find(e => e.id === id);
@@ -55,30 +67,39 @@
   document.addEventListener('toggle', e => { const d = e.target.dataset && e.target.dataset.fold; if (!d) return; e.target.open ? folds.add(d) : folds.delete(d); if (e.target.open && ui.tab === 'fortschritt' && !sheet.open) charts(); }, true);
 
   /* ---------- Pausen-Timer ---------- */
+  /* from: Beginn der Pause, end: empfohlenes Ende, go: „Satz starten“ getippt. Es zählt immer die Uhrzeit, deshalb stimmt die Pause auch nach Sperren oder Neuladen. */
+  const TK = KEY + '.timer', mmss = s => Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0');
   let timer = null, lock = null, audio = null;
-  const startTimer = sec => { timer = { end: Date.now() + sec * 1000, rang: false }; tick(); try { navigator.wakeLock && navigator.wakeLock.request('screen').then(l => { if (timer) { if (lock) lock.release(); lock = l; } else l.release(); }).catch(() => {}); } catch (e) {} };
-  const stopTimer = () => { timer = null; $('#timer').hidden = true; if (lock) { lock.release().catch(() => {}); lock = null; } };
+  try { timer = JSON.parse(localStorage.getItem(TK)); if (timer && !(timer.from > 0 && timer.from <= Date.now() && timer.end > 0 && Date.now() - timer.from < 36e5)) timer = null; } catch (e) { timer = null; }
+  const keepTimer = () => { try { timer ? localStorage.setItem(TK, JSON.stringify(timer)) : localStorage.removeItem(TK); } catch (e) {} };
+  const resting = () => !!timer && !timer.go;
+  const hideTimer = () => { $('#timer').hidden = true; const b = $('#t-btn'); if (b) b.hidden = false; if (lock) { lock.release().catch(() => {}); lock = null; } };
+  const startTimer = sec => { timer = { from: Date.now(), end: Date.now() + sec * 1000, rang: false, go: null }; keepTimer(); tick(); wake(); };
+  const stopTimer = () => { timer = null; keepTimer(); hideTimer(); };
+  const unlockAudio = () => { if (st.settings.sound && !audio) try { audio = new (window.AudioContext || window.webkitAudioContext)(); } catch (_) {} if (audio && audio.state === 'suspended') audio.resume(); };
   const beep = () => {
     if (navigator.vibrate) navigator.vibrate([200, 100, 200]);
     if (!st.settings.sound || !audio) return;
     [0, .25].forEach(t => { const o = audio.createOscillator(), g = audio.createGain(); o.frequency.value = 880; g.gain.value = .15; o.connect(g).connect(audio.destination); o.start(audio.currentTime + t); o.stop(audio.currentTime + t + .15); });
   };
   function tick() {
-    const el = $('#timer'); if (!timer) return;
-    const left = Math.ceil((timer.end - Date.now()) / 1000);
-    if (left <= 0 && !timer.rang) { timer.rang = true; if (left > -5) beep(); }
-    if (left < -90) return stopTimer();
-    if (el.hidden || !el.firstChild) { el.innerHTML = '<b></b><button data-a="t+">+30 s</button><button data-a="tx">Beenden</button>'; el.hidden = false; }
-    el.firstChild.textContent = left > 0 ? Math.floor(left / 60) + ':' + String(left % 60).padStart(2, '0') : 'Weiter geht’s';
+    const el = $('#timer'), now = Date.now(); if (!resting()) return;
+    const left = Math.ceil((timer.end - now) / 1000), gone = Math.floor((now - timer.from) / 1000);
+    if (left <= 0 && !timer.rang) { timer.rang = true; keepTimer(); if (left > -5) beep(); }
+    if (left < -600) return stopTimer();
+    if (el.hidden || !el.firstChild) { el.innerHTML = '<div><b></b><span></span></div><button data-a="t+">+30 s</button><button class="go" data-a="tgo">Satz starten</button><i></i>'; el.hidden = false; const b = $('#t-btn'); if (b) b.hidden = true; }
+    el.querySelector('b').textContent = left > 0 ? mmss(left) : '+' + mmss(-left);
+    el.querySelector('span').textContent = (left > 0 ? 'Pause seit ' : 'Vorbei, seit ') + mmss(gone);
+    el.querySelector('i').style.width = Math.min(100, (now - timer.from) / (timer.end - timer.from) * 100) + '%';
   }
   setInterval(() => { tick(); emTick(); }, 250);
-  document.addEventListener('visibilitychange', () => { if (document.hidden) { emSave(); return; } if (em) wake(); tick(); if (ui.day !== today()) { ui.day = today(); ui.form = null; ui.work = false; render(); } });
+  document.addEventListener('visibilitychange', () => { if (document.hidden) { emSave(); return; } if (em || resting()) wake(); tick(); if (ui.day !== today()) { ui.day = today(); ui.form = null; ui.work = false; render(); } });
 
   /* ---------- Bausteine ---------- */
   const mine = () => L.sportsOf(st);
   const goalBadge = g => `<span class="badge">${GOALS[g].name}</span>`;
   const setText = (e, s) => (e.goal === 'jump' && !s.weight ? '' : L.kgx(e, s.weight) + ' × ') + s.reps + (e.goal === 'jump' && !s.weight ? (s.reps === 1 ? ' Wiederholung' : ' Wiederholungen') : '');
-  const setSub = s => [s.warm ? 'Aufwärmen' : '', s.emom ? 'EMOM' : '', s.rir != null ? 'Reserve ' + (s.rir >= 5 ? '5+' : s.rir) : '', s.height ? nf(s.height) + ' cm' : '', s.q != null ? Q[s.q] : ''].filter(Boolean).join(', ');
+  const setSub = s => [s.warm ? 'Aufwärmen' : '', s.emom ? 'EMOM' : '', s.rir != null ? 'Reserve ' + (s.rir >= 5 ? '5+' : s.rir) : '', s.height ? nf(s.height) + ' cm' : '', s.q != null ? Q[s.q] : '', s.rest ? 'Pause ' + mmss(s.rest) + (s.gap ? ' mit Satz' : '') : ''].filter(Boolean).join(', ');
   const setRow = (e, s) => `<button class="setrow" data-a="editset" data-v="${esc(s.id)}"><b>${setText(e, s)}</b><span class="mute small">${setSub(s)}</span></button>`;
   const numField = (id, label, val, step, opt = '') => `<div><label class="lab" for="${id}">${label}</label><div class="step"><button data-a="step" data-v="${id}" data-d="-${step}" aria-label="${label} weniger">−</button><input id="${id}" inputmode="${step % 1 ? 'decimal' : 'numeric'}" autocomplete="off" value="${esc(val)}" ${opt}><button data-a="step" data-v="${id}" data-d="${step}" aria-label="${label} mehr">+</button></div></div>`;
 
@@ -131,7 +152,7 @@
       const w = p.needStart ? 0 : p.ext, l = L.setsOf(st, e.id).filter(s => s.date === t).pop();
       ui.form = { id: e.id, n: p.doneSets, help: w < 0, w: p.needStart && !bw && !jump ? '' : nf(Math.abs(w)), r: String(p.reps), rir: p.rir == null ? null : p.rir, q: l && l.q != null ? l.q : 2, h: '', warm: false };
     }
-    const f = ui.form, mine = st.sets.filter(s => s.exId === e.id && s.date === t).sort((a, b) => a.ts - b.ts), over = p.done && p.doneSets;
+    const f = ui.form, mine = st.sets.filter(s => s.exId === e.id && s.date === t).sort((a, b) => a.ts - b.ts), over = p.done && p.doneSets, rests = mine.filter(s => s.rest && !s.gap).map(s => s.rest);
     const helpBtns = `<div class="chips eq"><button data-a="help" data-v="0" aria-pressed="${!f.help}">Zusatzgewicht</button><button data-a="help" data-v="1" aria-pressed="${f.help}">Mit Hilfe</button></div>`;
     const pct = p.pct ? `${nf(Math.round(p.load * 10) / 10)} kg${bw ? ' mit Körpergewicht' : ''}, das sind ${Math.round(p.pct * 100)} % von deinem 1RM (${p.est.rough ? 'grob ' : ''}geschätzt ${nf(Math.round(p.e1))} kg)` : '';
     return `<div class="top"><button class="x" data-a="back" aria-label="Zurück zu Heute">‹</button><b class="grow">${planned < 0 ? 'Freies Training' : its[planned].opt ? 'Optional' : 'Übung ' + (must.indexOf(its[planned]) + 1) + ' von ' + must.length}</b><span class="dots" aria-hidden="true">${Array.from({ length: Math.max(p.sets, 1) }, (_, i) => `<i class="${i < p.doneSets ? 'on' : ''}"></i>`).join('')}</span></div>
@@ -145,7 +166,8 @@
         : `<span class="lab">Wie viele wären noch gegangen?</span><div class="chips eq">${[0, 1, 2, 3, 4, 5].map(i => `<button data-a="rir" data-v="${i}" aria-pressed="${f.rir === i}">${i === 5 ? '5+' : i}</button>`).join('')}</div>`}
       <p class="err" id="f-err" role="alert" hidden></p>
       <button class="btn pri" data-a="log" data-v="${esc(e.id)}">Satz speichern</button>
-      ${mine.length ? `<div style="margin-top:14px">${mine.map(s => setRow(e, s)).join('')}</div>` : ''}
+      <button class="btn" id="t-btn" style="margin-top:10px" data-a="tpause" ${resting() ? 'hidden' : ''}>Pause starten (${mmss(c.rest)})</button>
+      ${mine.length ? `<div style="margin-top:14px">${mine.map(s => setRow(e, s)).join('')}</div>` : ''}${rests.length ? `<p class="small mute">Pausen heute im Schnitt ${mmss(Math.round(rests.reduce((a, b) => a + b, 0) / rests.length))}, empfohlen ${mmss(c.rest)}</p>` : ''}
       <details id="f-more" ${f.more ? 'open' : ''}><summary>Mehr zu diesem Satz</summary>
         ${bw && !jump && !(p.needStart || f.help) ? helpBtns : ''}
         <label class="check"><input type="checkbox" id="f-warm" ${f.warm ? 'checked' : ''}>Aufwärmsatz (zählt nicht)</label>
@@ -171,18 +193,18 @@
     if (h != null && !(h >= 1 && h <= 400)) return fail('Trag die Höhe in Zentimetern ein oder lass das Feld leer.');
     const bw = L.bwAt(st, today()), s = { id: L.uid(), exId: id, date: today(), ts: Date.now(), weight: w || 0, reps: r, rir: L.isQuality(e.goal) ? null : f.rir, q: L.isQuality(e.goal) ? f.q : null, height: jump ? h : null, bw, warm: f.warm, goal: e.goal };
     if (L.share(e) && L.setLoad(e, s) <= 0) return fail('Die Hilfe ist größer als dein Körpergewicht.');
+    if (timer) { const n = Math.round(((timer.go || s.ts) - timer.from) / 1000); if (n >= 5 && n <= 3600) { s.rest = n; if (!timer.go) s.gap = true; } }
     const metric = jump ? 'height' : 'e1', before = L.series(st, e, metric), max = before.length ? Math.max(...before.map(p => p.v)) : null;
     const oldRank = L.rankOf(L.points(st).total).i;
     st.sets.push(s);
     if (!save()) { st.sets.pop(); return; }
     if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
-    if (st.settings.sound && !audio) try { audio = new (window.AudioContext || window.webkitAudioContext)(); } catch (_) {}
-    if (audio && audio.state === 'suspended') audio.resume();
+    unlockAudio();
     const after = L.series(st, e, metric), nm = after.length ? Math.max(...after.map(p => p.v)) : null;
     const p = L.plan(st, e, today());
     ui.form = null;
     if (p.done && !s.warm) { const nx = items().find(i => !i.done && !i.opt && i.plan.sets > 0); if (nx && items().some(i => i.ex.id === id)) ui.sel = nx.ex.id; else { ui.work = false; ui.sel = null; } }
-    if (!s.warm && ui.work) startTimer(L.cfg(st, e).rest); else if (!ui.work) stopTimer();
+    if (!s.warm && ui.work) startTimer(L.cfg(st, e).rest); else stopTimer();
     render(true);
     const rk = L.rankOf(L.points(st).total);
     if (!was && L.full(L.okList(st, today()))) party();
@@ -199,7 +221,7 @@
   try { em = JSON.parse(localStorage.getItem(EK)); if (em && !(em.start > 0 && L.isDate(em.date) && Array.isArray(em.items) && em.items.length && em.items.every(i => ex(i.id)))) em = null; } catch (e) { em = null; }
   const emSave = () => { try { em ? localStorage.setItem(EK, JSON.stringify(em)) : localStorage.removeItem(EK); } catch (e) {} };
   const emNow = () => em.paused || Date.now(), emIdx = () => Math.floor((emNow() - em.start) / 6e4), emTotal = () => em.rounds * em.items.length;
-  const wake = () => { try { navigator.wakeLock && navigator.wakeLock.request('screen').then(l => { if (em || timer) { if (lock) lock.release(); lock = l; } else l.release(); }).catch(() => {}); } catch (e) {} };
+  const wake = () => { try { navigator.wakeLock && navigator.wakeLock.request('screen').then(l => { if (em || resting()) { if (lock) lock.release(); lock = l; } else l.release(); }).catch(() => {}); } catch (e) {} };
   const tone = (f, d) => { if (!st.settings.sound || !audio) return; const o = audio.createOscillator(), g = audio.createGain(); o.frequency.value = f; g.gain.value = .15; o.connect(g).connect(audio.destination); o.start(); o.stop(audio.currentTime + d); };
   function vEmom() {
     const t = today();
@@ -238,7 +260,7 @@
     for (let i = 0; i < n; i++) { const it = x.items[i % x.items.length], r = x.done[i] == null ? it.r : x.done[i]; if (r > 0 && ex(it.id)) { c++; st.sets.push({ id: L.uid() + i, exId: it.id, date: x.date, ts: x.start + i * 6e4, weight: it.w, reps: r, rir: null, q: null, height: null, bw: L.bwAt(st, x.date), warm: false, emom: true, goal: 'endurance' }); } }
     if (n >= x.rounds * x.items.length) dayRec(x.date).fin = true;
     em = null; setup = null; emLast = -1; ui.work = false; ui.form = null; L.sync(st, x.date); if (save()) emSave();
-    if (!timer && lock) { lock.release().catch(() => {}); lock = null; }
+    if (!resting() && lock) { lock.release().catch(() => {}); lock = null; }
     render(true);
     if (!was && L.full(L.okList(st, today()))) party(); else toast(n >= x.rounds * x.items.length ? 'EMOM geschafft' : c ? c + (c === 1 ? ' Minute' : ' Minuten') + ' gespeichert' : 'EMOM beendet, nichts gespeichert');
   }
@@ -298,10 +320,10 @@
   function drawDay(err) {
     const pos = sheet.scrollTop, d = de, sp = d.sport, t = sp && TPL.find(x => x.k === d.k);
     if (d.view === 'add') {
-      const own = st.exercises.filter(e => !e.archived), have = new Set(own.map(e => e.lib)), libs = new Set(d.items.map(id => dx(id).lib)), g = GROUPS[d.grp], fits = e => !g || g[1].includes(e.muscles[0]);
+      const own = st.exercises.filter(e => !e.archived), have = new Set(own.map(e => e.lib)), libs = new Set(d.items.map(id => dx(id).lib)), g = GROUPS[d.grp], fits = e => !g || (d.sub ? e.muscles.includes(d.sub) : g[1].includes(e.muscles[0])), sort = l => g ? l.sort((x, y) => g[1].indexOf(x.muscles[0]) - g[1].indexOf(y.muscles[0])) : l;
       const pick = (a, v, n, m, on) => `<button class="mrow" data-a="${a}" data-v="${esc(v)}" aria-pressed="${on}"><span class="grow">${esc(n)}</span><span class="mv">${esc(MUSCLES[m])}</span><span class="tick" aria-hidden="true">${on ? '✓' : '+'}</span></button>`;
-      const a = own.filter(fits), b = LIB.filter(l => !have.has(l.lib) && fits(l) && (l.goal !== 'jump' || mine().length)), lib = menu(b.map(l => pick('dlib', l.lib, l.name, l.muscles[0], libs.has(l.lib))));
-      openSheet(head('Übungen auswählen', ['dview', 'main']) + `<div class="chips tight2"><button data-a="dgrp" data-v="" aria-pressed="${!g}">Alle</button>${Object.entries(GROUPS).map(([k, [n]]) => `<button data-a="dgrp" data-v="${k}" aria-pressed="${d.grp === k}">${n}</button>`).join('')}</div><button class="btn" style="margin-top:12px" data-a="dnew">+ Eigene Übung hinzufügen</button>` +
+      const a = sort(own.filter(fits)), b = sort(LIB.filter(l => !have.has(l.lib) && fits(l) && (l.goal !== 'jump' || mine().length))), lib = menu(b.map(l => pick('dlib', l.lib, l.name, l.muscles[0], libs.has(l.lib))));
+      openSheet(head('Übungen auswählen', ['dview', 'main']) + `<div class="chips tight2"><button data-a="dgrp" data-v="" aria-pressed="${!g}">Alle</button>${Object.entries(GROUPS).map(([k, [n]]) => `<button data-a="dgrp" data-v="${k}" aria-pressed="${d.grp === k}">${n}</button>`).join('')}</div>${g && g[1].length > 1 ? `<div class="chips tight2 sub"><button data-a="dsub" data-v="" aria-pressed="${!d.sub}">Alle ${g[0]}</button>${g[1].map(m => `<button data-a="dsub" data-v="${m}" aria-pressed="${d.sub === m}">${MUSCLES[m]}</button>`).join('')}</div>` : ''}<button class="btn" style="margin-top:12px" data-a="dnew">+ Eigene Übung hinzufügen</button>` +
         (a.length ? `<h3 class="sec">Deine Übungen</h3>${menu(a.map(e => pick('dadd', e.id, e.name, e.muscles[0], d.items.includes(e.id))))}` : '') + (b.length ? (a.length ? '<h3 class="sec">Vorschläge</h3>' : '<div class="gap"></div>') + lib : '') +
         `<div class="stick"><button class="btn pri" data-a="dview" data-v="main">Fertig${d.items.length ? ' (' + d.items.length + ')' : ''}</button></div>`);
       sheet.scrollTop = pos; return;
@@ -634,14 +656,14 @@
     back: () => { ui.work = false; setup = null; ui.form = null; render(true); }, goplan: () => A.tab('plan'), seg: v => { ui.seg = v; render(true); },
     go: v => { if (!v) { const i = items().find(i => !i.done && !i.opt && i.plan.sets > 0) || items()[0]; v = i.ex.id; } closeSheet(); ui.tab = 'heute'; ui.work = true; ui.sel = v; ui.form = null; render(true); },
     free: freeSheet, streak: streakSheet,
-    fin: () => { ui.work = false; setDay(today(), r => r.fin = true, 'Training abgeschlossen'); },
+    fin: () => { ui.work = false; stopTimer(); setDay(today(), r => r.fin = true, 'Training abgeschlossen'); },
     gtrain: () => { const d = L.dayPlan(st, today()); if (!d) return A.goplan(); if (L.isRest(d)) return toast('Heute ist Ruhetag. Das Ziel ist erfüllt.'); if (d.emom && !L.trainState(st, today()).ok) A.emom(); else if (d.items.length && !d.emom && !L.trainState(st, today()).ok) A.go(); else wdaySheet(L.wd(today())); },
     emom: () => { stopTimer(); closeSheet(); ui.tab = 'heute'; ui.work = 'emom'; setup = null; render(true); },
     emgo: () => {
       emRead(); const items = [], fail = m => { $('#m-err').textContent = m; $('#m-err').hidden = false; }, n = parse(setup.rounds);
       for (const i of setup.items) { const e = ex(i.id), w = parse(i.w), q = parse(i.r); if (!String(i.w).trim()) return fail('Trag bei ' + e.name + ' ein Gewicht ein.'); if (!(w >= 0 && w <= 1000) || !(Number.isInteger(q) && q >= 1 && q <= 100)) return fail('Prüf Gewicht und Wiederholungen bei ' + e.name + '.'); if (!L.share(e) && !L.isBody(e) && !w) return fail('Trag bei ' + e.name + ' ein Gewicht ein.'); items.push({ id: i.id, w: i.help ? -w : w, r: q }); }
       if (!(Number.isInteger(n) && n >= 1 && n <= 20)) return fail('Runden: 1 bis 20.');
-      if (st.settings.sound && !audio) try { audio = new (window.AudioContext || window.webkitAudioContext)(); } catch (_) {} if (audio && audio.state === 'suspended') audio.resume();
+      unlockAudio();
       em = { date: today(), start: Date.now(), seen: Date.now(), paused: null, rounds: n, items, done: {} }; emLast = -1; emSave(); wake(); emTick(); scrollTo(0, 0); },
     emr: v => { const i = emIdx(), it = em.items[i % em.items.length]; em.done[i] = Math.max(0, Math.min(500, (em.done[i] == null ? it.r : em.done[i]) + Number(v))); emSave(); $('#em-r').textContent = em.done[i]; },
     empause: () => { if (em.paused) { em.start += Date.now() - em.paused; em.seen = Date.now(); em.paused = null; } else em.paused = Date.now(); emSave(); render(); emTick(); },
@@ -660,8 +682,8 @@
     dren: v => { dread(); de.ren = v; de.view = 'name'; drawDay(); },
     drensave: () => { const v = $('#r-name').value.trim(), e = dx(de.ren); if (!v) return drawDay('Gib der Übung einen Namen.'); if ([...st.exercises, ...Object.values(de.fresh)].some(x => x.id !== e.id && x.name.trim().toLowerCase() === v.toLowerCase())) return drawDay('Diesen Namen hat schon eine andere Übung.');
       const old = e.name; e.name = v; if (ex(e.id)) { if (!save()) { e.name = old; return; } render(); } de.view = 'main'; drawDay(); toast('Umbenannt'); },
-    dnew: () => { A.new(); ed.day = true; drawEditor(); },
-    dfill: v => { const [sp, k] = v.split('|'), vb = de.vb && de.sport === sp; fillSport(k, sp); de.vb = vb; de.view = 'main'; drawDay(); }, dgrp: v => { de.grp = v; drawDay(); },
+    dnew: () => { A.new(); ed.day = true; if (de.sub) ed.muscles = [de.sub]; drawEditor(); },
+    dfill: v => { const [sp, k] = v.split('|'), vb = de.vb && de.sport === sp; fillSport(k, sp); de.vb = vb; de.view = 'main'; drawDay(); }, dgrp: v => { de.grp = v; de.sub = ''; drawDay(); }, dsub: v => { de.sub = v; drawDay(); },
     sports: v => { sv = { sp: null, k: null, from: v || '', week: false }; sportSheet(); }, spick: v => { sv = { ...sv, sp: v || null, k: null, week: false }; sportSheet(); }, sview: v => { sv.k = v; sv.week = false; sportSheet(); }, sweek: () => { sv.week = true; sportSheet(); },
     prog: (v, b) => { ui.prog = v; ui.metric = null; render(); if (b) $('#p-ex').scrollIntoView(); },
     dcopy: v => { const i = de.i, vb = de.vb, sp = de.sport, x = st.plan[+v]; openDay(+v); Object.assign(de, { i, vb: false, view: 'main' }); if (vb) { de.vb = true; de.sport = sp; if (x.sport !== sp) de.k = null; } drawDay(); },
@@ -678,7 +700,9 @@
     step: (v, b) => { const i = document.getElementById(v), c = parse(i.value), d = Number(b.dataset.d); i.value = nf(Math.max(0, Math.round(((isNaN(c) ? 0 : c) + d) * 100) / 100)).replace(/\./g, ''); },
     rir: (v, b) => { ui.form.rir = +v; pressed(b); }, q: (v, b) => { ui.form.q = +v; pressed(b); },
     help: v => { readForm(); ui.form.help = v === '1'; render(); },
-    't+': () => { if (timer) { timer.end = Math.max(timer.end, Date.now()) + 30000; timer.rang = false; tick(); } }, tx: stopTimer,
+    't+': () => { if (timer) { timer.end = Math.max(timer.end, Date.now()) + 30000; timer.rang = false; keepTimer(); tick(); } },
+    tgo: () => { if (!resting()) return; timer.go = Date.now(); keepTimer(); hideTimer(); toast('Pause: ' + mmss(Math.round((timer.go - timer.from) / 1000))); },
+    tpause: () => { unlockAudio(); const e = exFor(ui.sel); if (timer && timer.go && Date.now() - timer.go < 15000) { timer.go = null; keepTimer(); tick(); wake(); } else startTimer(L.cfg(st, e).rest); },
     game: v => { const t = today(), k = v || 'volleyball', i = st.games.findIndex(g => g.date === t && L.gameSport(g) === k); closeSheet(); setDay(t, () => { if (i >= 0) st.games.splice(i, 1); else st.games.push({ id: L.uid(), date: t, sport: k }); }, spName(k) + (i >= 0 ? ' entfernt' : ' eingetragen')); },
     add: v => { const e = easy(fromLib(LIB.find(l => l.lib === v))); const old = st.exercises.find(x => x.lib === v && x.archived); if (old) { old.archived = false; save(); render(); toast(old.name + ' ist wieder da'); if (sheet.open) libSheet(); return; } st.exercises.push(e); save(); render(); if (sheet.open) { const p = sheet.scrollTop; libSheet(); sheet.scrollTop = p; } toast(e.name + ' hinzugefügt'); },
     new: () => editor({ id: L.uid(), name: '', goal: 'hyper', muscles: [], secondary: [], bwPct: 0, step: 2.5, baseline: [], baselineDate: null, repMin: null, repMax: null, sets: null, rest: null, std: null, lib: null, note: '', archived: false }),
@@ -709,6 +733,37 @@
   document.addEventListener('click', e => { const b = e.target.closest('[data-a]'); if (b && A[b.dataset.a]) A[b.dataset.a](b.dataset.v, b); });
   document.addEventListener('change', e => { const c = e.target.dataset && e.target.dataset.c; if (c === 'prog') A.prog(e.target.value); if (c === 'dsport') A.dsport(e.target.value); });
   document.addEventListener('focusin', e => { if (e.target.matches('.step input')) setTimeout(() => e.target.select(), 0); });
+
+  /* ---------- Tastatur ----------
+     Am iPhone legt sich die Tastatur über die Seite, ohne sie kleiner zu machen. Nur visualViewport kennt den sichtbaren Teil.
+     Solange getippt wird, sitzt das Blatt über der Tastatur und die Seite rollt so, dass Feld und nächster Knopf sichtbar sind. */
+  const vv = window.visualViewport;
+  const typing = () => { const a = document.activeElement; return a && a.matches('textarea,input:not([type=checkbox]):not([type=radio]):not([type=date]):not([type=file])') ? a : null; };
+  let kbT;
+  function fitKb(move) {
+    const on = !!typing() && vv.scale < 1.1 && innerHeight - vv.height > 120 * zoom;
+    root.classList.toggle('kb', on);
+    if (!on) return ['--vt', '--vb', '--kh'].forEach(k => root.style.removeProperty(k));
+    Object.entries({ '--vt': vv.offsetTop, '--vb': vv.offsetTop + vv.height, '--kh': innerHeight - vv.height }).forEach(([k, v]) => root.style.setProperty(k, v / zoom + 'px'));
+    if (move) showField();
+  }
+  function showField() {
+    const a = typing(), inSheet = sheet.open && sheet.contains(a), box = inSheet ? sheet : $('#view'), tb = $('#timer');
+    const top = (a.closest('.fields,.three,.f') || a).getBoundingClientRect().top, own = a.getBoundingClientRect().bottom;
+    const min = inSheet ? sheet.getBoundingClientRect().top + 12 : (tb.hidden ? vv.offsetTop : tb.getBoundingClientRect().bottom) + 12, max = vv.offsetTop + vv.height - 12;
+    const next = [...box.querySelectorAll('.btn')].find(b => b.offsetParent && a.compareDocumentPosition(b) & 4);
+    const stuck = [...box.querySelectorAll('.btn,.btns')].find(c => c.offsetParent && getComputedStyle(c).position === 'sticky');
+    let end = stuck ? own + stuck.offsetHeight + 16 : next ? next.getBoundingClientRect().bottom : own;
+    if (end - top > max - min) end = own;
+    const d = end > max ? end - max : top < min ? top - min : 0;
+    if (d) (inSheet ? sheet : window).scrollBy(0, d);
+  }
+  if (vv) {
+    const later = (ms, move) => { clearTimeout(kbT); kbT = setTimeout(() => fitKb(move), ms); };
+    vv.addEventListener('resize', () => fitKb(true)); vv.addEventListener('scroll', () => fitKb(false));
+    document.addEventListener('focusin', () => later(120, true)); document.addEventListener('focusout', () => later(120, true));
+  }
+  document.addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.matches('input') && !e.target.form) e.target.blur(); });
 
   if (TABS.freunde) { social = Social.create({ $, esc, nf, head, openSheet, closeSheet, toast, rankImg, today, dlong, weekCard, menu, row, fold, photo: (d, on) => setDay(d, r => { if (on) r.foto = true; else delete r.foto; }), state: () => st, render: () => render(), visible: () => ui.tab === 'freunde' && !sheet.open || !!social.news() }); Object.assign(A, social.actions); }
   theme(); render();

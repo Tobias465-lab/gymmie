@@ -622,6 +622,7 @@
       if (!id || sid.has(id) || !ids.has(s.exId) || !isDate(s.date) || !num(s.reps, 1, 500) || num(s.weight, -300, 1000) == null) { dropped++; continue; }
       sid.add(id);
       o.sets.push({ id, exId: s.exId, date: s.date, ts: num(s.ts, 0, 1e14) || 0, weight: s.weight, reps: s.reps, rir: num(s.rir, 0, 10), q: [0, 1, 2].includes(s.q) ? s.q : null, height: num(s.height, 1, 400), bw: num(s.bw, 0, 400) || 0, warm: !!s.warm, emom: !!s.emom, goal: typeof s.goal === 'string' && Object.hasOwn(GOALS, s.goal) ? s.goal : o.exercises.find(e => e.id === s.exId).goal });
+      const rest = num(s.rest, 1, 3600); if (rest) { const x = o.sets[o.sets.length - 1]; x.rest = Math.round(rest); if (s.gap) x.gap = true; }
     }
     const gid = new Set();
     for (const g of Array.isArray(raw.games) ? raw.games : []) if (g && str(g.id, 60) && !gid.has(g.id) && isDate(g.date)) { gid.add(g.id); o.games.push({ id: str(g.id, 60), date: g.date, sport: gameSport(g) }); }
