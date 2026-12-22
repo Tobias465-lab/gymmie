@@ -1,0 +1,7 @@
+{
+  // Cloudflare: liefert nur die Dateien der App aus, ohne Server-Code.
+  "name": "gymmie",
+  "compatibility_date": "2026-12-01",
+  "workers_dev": true,
+  "assets": { "directory": "." }
+}
