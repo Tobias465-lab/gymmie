@@ -60,15 +60,11 @@
     { lib: 'skater', name: 'Seitsprünge von Bein zu Bein', goal: 'jump', muscles: ['glutes', 'quads'], secondary: ['adds'], bwPct: 0, step: 2.5, why: 'Weit zur Seite, Landung kurz halten. Für Richtungswechsel.' }
   ];
 
-  /* Vorlagen für einen Trainingstag: passende Hauptmuskeln oder Sprungübungen */
-  const TPL = [
-    { k: 'push', name: 'Push', m: ['chest', 'fdelt', 'sdelt', 'triceps'], lib: ['bench', 'chestpress', 'ohp', 'latraise', 'triext', 'dip'] },
-    { k: 'pull', name: 'Pull', m: ['lats', 'upback', 'rdelt', 'biceps', 'forearms'], lib: ['pulldown', 'row', 'facepull', 'curl', 'pullup'] },
-    { k: 'beine', name: 'Beine', m: ['quads', 'hams', 'glutes', 'calves'], lib: ['legpress', 'squat', 'rdl', 'legcurl', 'calf'] },
-    { k: 'ober', name: 'Oberkörper', m: ['chest', 'fdelt', 'sdelt', 'triceps', 'lats', 'upback', 'rdelt', 'biceps'], lib: ['bench', 'chestpress', 'pulldown', 'row', 'ohp', 'latraise'] },
-    { k: 'ganz', name: 'Ganzkörper', m: null, lib: ['legpress', 'squat', 'chestpress', 'bench', 'pulldown', 'row', 'legcurl'] },
-    { k: 'sprung', name: 'Sprungkraft', jump: true, lib: ['cmj', 'approach', 'block'] }
-  ];
+  /* Arten von Sport-Trainings, k passt zu SPORTS[..].t */
+  const TPL = [{ k: 'push', name: 'Push' }, { k: 'pull', name: 'Pull' }, { k: 'beine', name: 'Beine' }, { k: 'ober', name: 'Oberkörper' }, { k: 'ganz', name: 'Ganzkörper' }, { k: 'sprung', name: 'Sprungkraft' }];
+
+  /* Filter bei der Übungsauswahl, nach Hauptmuskel */
+  const GROUPS = { brust: ['Brust', ['chest']], ruecken: ['Rücken', ['lats', 'upback']], schulter: ['Schultern', ['fdelt', 'sdelt', 'rdelt']], arme: ['Arme', ['biceps', 'triceps', 'forearms']], beine: ['Beine', ['quads', 'hams', 'glutes', 'adds', 'calves']], rumpf: ['Bauch und Nacken', ['core', 'neck']] };
 
   /* Trainings pro Sportart. t[k] passt zu TPL[k]. Die Zusammenstellung ist eine Festlegung der App (Faustregel),
      s nennt die Quellen, an denen sie sich orientiert. */
@@ -209,6 +205,6 @@
     watson: { a: 'Watson NF, Badr MS, Belenky G et al.', y: 2015, t: 'Recommended Amount of Sleep for a Healthy Adult: A Joint Consensus Statement of the American Academy of Sleep Medicine and Sleep Research Society', j: 'Sleep 38(6):843–844', u: 'https://doi.org/10.5665/sleep.4716', r: 'Volltext' },
     walsh: { a: 'Walsh NP et al.', y: 2021, t: 'Sleep and the athlete: narrative review and 2021 expert consensus recommendations', j: 'Br J Sports Med', u: 'https://bjsm.bmj.com/node/121079', r: 'Volltext in Auszügen' }
   };
-  root.D = { LIB, SPORTS, TPL, RULES, SOURCES, EV, CHECKED: '22.12.2026' };
+  root.D = { LIB, SPORTS, TPL, GROUPS, RULES, SOURCES, EV, CHECKED: '22.12.2026' };
   if (typeof module !== 'undefined' && module.exports) module.exports = root.D;
 })(typeof window !== 'undefined' ? window : globalThis);

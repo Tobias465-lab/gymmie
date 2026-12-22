@@ -1,6 +1,6 @@
 (function () {
   'use strict';
-  const { GOALS, MUSCLES, RANKS } = L, { LIB, SPORTS, TPL, RULES, SOURCES, EV } = D;
+  const { GOALS, MUSCLES, RANKS } = L, { LIB, SPORTS, TPL, GROUPS, RULES, SOURCES, EV } = D;
   const KEY = 'gymmie.v1', UNDO = 'gymmie.v1.undo';
   const $ = s => document.querySelector(s);
   const esc = v => String(v == null ? '' : v).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -75,7 +75,7 @@
   document.addEventListener('visibilitychange', () => { if (document.hidden) { emSave(); return; } if (em) wake(); tick(); if (ui.day !== today()) { ui.day = today(); ui.form = null; ui.work = false; render(); } });
 
   /* ---------- Bausteine ---------- */
-  const mine = () => L.sportsOf(st), tpls = k => TPL.filter(t => !t.jump || mine().length || t.k === k);
+  const mine = () => L.sportsOf(st);
   const goalBadge = g => `<span class="badge">${GOALS[g].name}</span>`;
   const setText = (e, s) => (e.goal === 'jump' && !s.weight ? '' : L.kgx(e, s.weight) + ' × ') + s.reps + (e.goal === 'jump' && !s.weight ? (s.reps === 1 ? ' Wiederholung' : ' Wiederholungen') : '');
   const setSub = s => [s.warm ? 'Aufwärmen' : '', s.emom ? 'EMOM' : '', s.rir != null ? 'Reserve ' + (s.rir >= 5 ? '5+' : s.rir) : '', s.height ? nf(s.height) + ' cm' : '', s.q != null ? Q[s.q] : ''].filter(Boolean).join(', ');
@@ -280,9 +280,9 @@
       (hints.length ? '<div style="margin-top:12px">' + fold('hints', 'Tipps zum Plan', String(Math.min(4, hints.length)), `<div class="small stack">${hints.slice(0, 4).map(h => `<p>${esc(h)}</p>`).join('')}</div>`) + '</div>' : '');
   }
   let de = null;
-  const match = t => st.exercises.filter(e => !e.archived && (t.jump ? e.goal === 'jump' : e.goal !== 'jump' && (!t.m || t.m.includes(e.muscles[0])))).map(e => e.id);
+
   const ensurePlan = () => st.plan || (st.plan = L.DAYS.map(L.restDay));
-  const openDay = i => { const d = st.plan ? st.plan[i] : L.restDay(); de = { i, name: d.name, goal: d.goal, items: d.items.filter(x => ex(x) && !ex(x).archived), vb: d.vb, sport: d.sport || null, opt: (d.opt || []).slice(), emom: d.emom || null, k: null, fresh: {}, prev: null, mem: {}, view: 'main' }; folds.delete('dsug'); const t = TPL.find(x => d.name === tName(x, d.sport)); if (t) de.k = t.k; drawDay(); };
+  const openDay = i => { const d = st.plan ? st.plan[i] : L.restDay(); de = { i, name: d.name, goal: d.goal, items: d.items.filter(x => ex(x) && !ex(x).archived), vb: d.vb, sport: d.sport || null, opt: (d.opt || []).slice(), emom: d.emom || null, k: null, fresh: {}, view: 'main', grp: '' }; if (!de.items.length && de.vb && de.name === spName(de.sport)) de.name = ''; const t = TPL.find(x => d.name === tName(x, d.sport)); if (t) de.k = t.k; drawDay(); };
   const tName = (t, sp) => t.name + (sp ? ' ' + spName(sp) : '');
   /* Neue Übungen aus einem Vorschlag landen erst beim Speichern in der Liste. */
   const dx = id => ex(id) || de.fresh[id];
@@ -290,39 +290,37 @@
   const findLib = l => { const b = LIB.find(x => x.lib === l); return st.exercises.find(x => x.lib === l && !x.archived) || st.exercises.find(x => x.lib === l) || st.exercises.find(x => x.name.trim().toLowerCase() === b.name.toLowerCase()); };
   const draftId = l => { const have = findLib(l) || Object.values(de.fresh).find(x => x.lib === l); if (have) return have.id; const e = fromLib(LIB.find(x => x.lib === l)); de.fresh[e.id] = e; return e.id; };
   const adopt = ids => ids.forEach(id => { if (!ex(id) && de.fresh[id]) st.exercises.push(de.fresh[id]); const e = ex(id); if (e) e.archived = false; });
-  const keepDraft = () => { if (!de.prev && de.items.length) de.prev = { items: de.items, opt: de.opt, emom: de.emom, name: de.name, goal: de.goal, k: de.k }; };
+
   function fillSport(k, sp) {
-    if (!de.sport) keepDraft();
     Object.assign(de, { k, sport: sp, name: tName(TPL.find(x => x.k === k), sp), goal: null, emom: null, opt: [], items: SPORTS[sp].t[k].lib.map(draftId) });
   }
   const sportLink = sp => `<button class="txt small" data-a="wsport" data-v="${sp}">Studien und Quellen zu ${spName(sp)}</button>`;
-  function drawDay() {
-    const pos = sheet.scrollTop, d = de, all = st.exercises.filter(e => !e.archived), left = all.filter(e => !d.items.includes(e.id)), t = TPL.find(x => x.k === d.k), have = new Set([...all, ...d.items.map(dx)].map(e => e.lib)), sp = d.sport;
-    const plus = (a, v, n, val) => `<button class="mrow" data-a="${a}" data-v="${esc(v)}"><span class="grow">${esc(n)}</span><span class="mv">${esc(val)}</span><span aria-hidden="true">+</span></button>`;
+  function drawDay(err) {
+    const pos = sheet.scrollTop, d = de, sp = d.sport, t = sp && TPL.find(x => x.k === d.k);
     if (d.view === 'add') {
-      if (!left.length) folds.add('dlibs');
-      const rest = LIB.filter(l => !have.has(l.lib) && (l.goal !== 'jump' || mine().length));
-      openSheet(head('Übung hinzufügen', ['dview', 'main']) + (left.length ? `<h3 class="sec">Deine Übungen</h3>${menu(left.map(e => plus('dadd', e.id, e.name, MUSCLES[e.muscles[0]])))}` : '') + (rest.length ? '<div style="margin-top:14px">' + fold('dlibs', left.length ? 'Weitere Übungen' : 'Alle Übungen', String(rest.length), menu(rest.map(l => plus('dlib', l.lib, l.name, MUSCLES[l.muscles[0]])))) + '</div>' : '') + '<button class="btn pri" style="margin-top:16px" data-a="dview" data-v="main">Fertig</button>');
+      const own = st.exercises.filter(e => !e.archived), have = new Set(own.map(e => e.lib)), libs = new Set(d.items.map(id => dx(id).lib)), g = GROUPS[d.grp], fits = e => !g || g[1].includes(e.muscles[0]);
+      const pick = (a, v, n, m, on) => `<button class="mrow" data-a="${a}" data-v="${esc(v)}" aria-pressed="${on}"><span class="grow">${esc(n)}</span><span class="mv">${esc(MUSCLES[m])}</span><span class="tick" aria-hidden="true">${on ? '✓' : '+'}</span></button>`;
+      const a = own.filter(fits), b = LIB.filter(l => !have.has(l.lib) && fits(l) && (l.goal !== 'jump' || mine().length)), lib = menu(b.map(l => pick('dlib', l.lib, l.name, l.muscles[0], libs.has(l.lib))));
+      openSheet(head('Übungen auswählen', ['dview', 'main']) + `<div class="chips tight2"><button data-a="dgrp" data-v="" aria-pressed="${!g}">Alle</button>${Object.entries(GROUPS).map(([k, [n]]) => `<button data-a="dgrp" data-v="${k}" aria-pressed="${d.grp === k}">${n}</button>`).join('')}</div>` +
+        (a.length ? `<h3 class="sec">Deine Übungen</h3>${menu(a.map(e => pick('dadd', e.id, e.name, e.muscles[0], d.items.includes(e.id))))}` : '') + (b.length ? (a.length ? '<h3 class="sec">Weitere Übungen</h3>' : '<div class="gap"></div>') + lib : '') +
+        `<div class="stick"><button class="btn pri" data-a="dview" data-v="main">Fertig${d.items.length ? ' (' + d.items.length + ')' : ''}</button></div>`);
       sheet.scrollTop = pos; return;
     }
     const days = st.plan ? st.plan.map((x, i) => ({ x, i })).filter(({ x, i }) => i !== d.i && x.items.some(id => ex(id) && !ex(id).archived)) : [];
-    if (d.view === 'copy') return openSheet(head('Tag übernehmen', ['dview', 'main']) + menu(days.map(({ x, i }) => row('dcopy', i, x.name || dayName(x), L.DAYS[i]))));
-    const sugOwn = t ? match(t).filter(id => !d.items.includes(id)).map(ex) : [], sugLib = t ? (sp ? SPORTS[sp].t[t.k].lib : t.lib).filter(l => !have.has(l)).map(l => LIB.find(x => x.lib === l)) : [];
-    const sugs = [...sugOwn.map(e => plus('dadd', e.id, e.name, MUSCLES[e.muscles[0]])), ...sugLib.map(l => plus('dlib', l.lib, l.name, MUSCLES[l.muscles[0]]))], my = Object.keys(SPORTS).filter(k => mine().includes(k) || k === sp);
-    const load = d.items.some(x => dx(x).goal !== 'jump');
-    openSheet(head(L.DAYS[d.i]) + `<div class="chips">${tpls(d.k).map(x => `<button data-a="dtpl" data-v="${x.k}" aria-pressed="${d.k === x.k}">${x.name}</button>`).join('')}<button data-a="drest" aria-pressed="${!d.items.length && !d.vb && !d.k && !sp}">Ruhetag</button></div>
-      ${my.length ? `<label class="f"><span>Speziell für eine Sportart?</span><select data-c="dsport"><option value="">Nein</option>${my.map(k => `<option value="${k}" ${sp === k ? 'selected' : ''}>${spName(k)}</option>`).join('')}</select></label>` : ''}
-      ${sp ? `<label class="check"><input type="checkbox" data-a="dvb" ${d.vb ? 'checked' : ''}>Auch ${spName(sp)} selbst an dem Tag</label>` : ''}
-      ${sp && !t && !d.vb ? '<p class="small mute" style="margin-top:8px">Wähl oben Push, Pull oder ein anderes Training, dann kommen passende Übungen.</p>' : ''}
-      ${d.items.length ? `<div class="menu" style="margin-top:16px">${d.items.map((id, n) => `<div class="mrow"><span class="grow">${esc(dx(id).name)}${d.opt.includes(id) && !d.emom ? ' <span class="small mute">optional</span>' : ''}</span>${n ? `<button class="ic_" data-a="dup" data-v="${n}" aria-label="${esc(dx(id).name)} nach oben">↑</button>` : ''}<button class="ic_" data-a="ddel" data-v="${n}" aria-label="${esc(dx(id).name)} entfernen">×</button></div>`).join('')}</div>` : ''}
-      ${sugs.length ? (d.items.length ? '<div style="margin-top:10px">' + fold('dsug', 'Passt zu ' + tName(t, sp), String(sugs.length), menu(sugs)) + '</div>' : `<h3 class="sec">Tippe an, was du machen willst</h3>${menu(sugs)}`) : ''}
-      <button class="btn" style="margin-top:10px" data-a="dview" data-v="add">${sugs.length ? 'Andere Übung' : 'Übung hinzufügen'}</button>${!d.items.length && days.length ? '<button class="btn" style="margin-top:10px" data-a="dview" data-v="copy">Von anderem Tag übernehmen</button>' : ''}
-      ${d.items.length || d.k ? '<div style="margin-top:10px">' + fold('dmore', 'Mehr Einstellungen', '', `<label class="f" style="margin-top:0"><span>Name</span><input id="d-name" maxlength="40" value="${esc(d.name)}"></label>
-        ${load && !d.emom ? `<fieldset><legend>Ziel für diesen Tag</legend><div class="chips">${['strength', 'hyper', 'endurance', 'power'].map(g => `<button data-a="dgoal" data-v="${g}" aria-pressed="${d.goal === g}">${GOALS[g].name}</button>`).join('')}<button data-a="dgoal" data-v="" aria-pressed="${!d.goal}">Je Übung</button></div></fieldset>` : ''}
-        ${d.items.length && !d.emom ? `<fieldset><legend>Optional, zählt nicht zum Tagesziel</legend><div class="chips">${d.items.map(id => `<button data-a="dopt" data-v="${esc(id)}" aria-pressed="${d.opt.includes(id)}">${esc(dx(id).name)}</button>`).join('')}</div></fieldset>` : ''}
-        ${d.items.length ? `<label class="check"><input type="checkbox" data-a="demom" ${d.emom ? 'checked' : ''}>Als EMOM (jede Minute ein Satz)</label>${d.emom ? numField('d-emom', 'Runden', String(d.emom), 1) : ''}` : ''}
-        ${sp && t ? `<p class="small mute" style="margin-top:10px">${esc(SPORTS[sp].t[t.k].why)}</p>${sportLink(sp)}` : ''}`) + '</div>' : ''}
-      <button class="btn pri" style="margin-top:16px" data-a="dsave">Speichern</button>`);
+    if (d.view === 'copy') return openSheet(head('Tag übernehmen', ['dview', 'main']) + menu(days.map(({ x, i }) => row('dcopy', i, dayName(x), L.DAYS[i]))));
+    if (d.view === 'sport') return openSheet(head('Training für Sport', ['dview', 'main']) + mine().map(s => (mine().length > 1 ? `<h3 class="sec">${spName(s)}</h3>` : '') + menu(TPL.map(x => row('dfill', s + '|' + x.k, tName(x, s), SPORTS[s].t[x.k].lib.length + ' Übungen')))).join(''));
+    const load = d.items.some(x => dx(x).goal !== 'jump'), n = d.items.length, my = Object.keys(SPORTS).filter(k => mine().includes(k) || (d.vb && k === sp));
+    openSheet(head(L.DAYS[d.i]) + `<label class="f" style="margin-top:0"><span>Name</span><input id="d-name" maxlength="40" autocomplete="off" placeholder="zum Beispiel Arme" value="${esc(d.name)}"></label>
+      ${n ? `<div class="menu" style="margin-top:16px">${d.items.map((id, n) => `<div class="mrow"><span class="grow">${esc(dx(id).name)}${d.opt.includes(id) && !d.emom ? ' <span class="small mute">optional</span>' : ''}</span>${n ? `<button class="ic_" data-a="dup" data-v="${n}" aria-label="${esc(dx(id).name)} nach oben">↑</button>` : ''}<button class="ic_" data-a="ddel" data-v="${n}" aria-label="${esc(dx(id).name)} entfernen">×</button></div>`).join('')}</div>` : ''}
+      <button class="btn" style="margin-top:12px" data-a="dview" data-v="add">Übungen auswählen</button>
+      ${n ? '' : menu([days.length && row('dview', 'copy', 'Von anderem Tag übernehmen'), mine().length && row('dview', 'sport', 'Training für ' + (mine().length === 1 ? spName(mine()[0]) : 'eine Sportart'))]).replace('class="menu"', 'class="menu" style="margin-top:12px"')}
+      ${my.length ? `<label class="f"><span>Sport an diesem Tag</span><select data-c="dsport"><option value="">Keiner</option>${my.map(k => `<option value="${k}" ${d.vb && sp === k ? 'selected' : ''}>${spName(k)}</option>`).join('')}</select></label>` : ''}
+      ${n ? '<div style="margin-top:12px">' + fold('dmore', 'Mehr Einstellungen', '', `${load && !d.emom ? `<fieldset style="margin-top:0"><legend>Ziel für diesen Tag</legend><div class="chips">${['strength', 'hyper', 'endurance', 'power'].map(g => `<button data-a="dgoal" data-v="${g}" aria-pressed="${d.goal === g}">${GOALS[g].name}</button>`).join('')}<button data-a="dgoal" data-v="" aria-pressed="${!d.goal}">Je Übung</button></div></fieldset>` : ''}
+        ${d.emom ? '' : `<fieldset><legend>Optional, zählt nicht zum Tagesziel</legend><div class="chips">${d.items.map(id => `<button data-a="dopt" data-v="${esc(id)}" aria-pressed="${d.opt.includes(id)}">${esc(dx(id).name)}</button>`).join('')}</div></fieldset>`}
+        <label class="check"><input type="checkbox" data-a="demom" ${d.emom ? 'checked' : ''}>Als EMOM (jede Minute ein Satz)</label>${d.emom ? numField('d-emom', 'Runden', String(d.emom), 1) : ''}
+        ${t ? `<p class="small mute" style="margin-top:10px">${esc(SPORTS[sp].t[t.k].why)}</p>${sportLink(sp)}` : ''}`) + '</div>' : ''}
+      <p class="err" role="alert" ${err ? '' : 'hidden'}>${esc(err || '')}</p>
+      <div class="btns" style="margin-top:16px">${n || d.vb ? '<button class="btn" data-a="drest">Ruhetag</button>' : ''}<button class="btn pri" data-a="dsave">Speichern</button></div>`);
     sheet.scrollTop = pos;
   }
   /* Trainings nach Sportart ansehen, heute machen oder in den Plan legen */
@@ -656,23 +654,20 @@
     ggsave: () => { const a = parse($('#g-s').value), b = parse($('#g-p').value); if (!(a >= 5 && a <= 12) || !(b >= .8 && b <= 3)) { $('#gg-err').textContent = 'Schlaf: 5 bis 12 Stunden. Protein: 0,8 bis 3 g pro kg.'; $('#gg-err').hidden = false; return; } st.settings.sleepGoal = a; st.settings.proteinPerKg = b; save(); closeSheet(); render(); toast('Ziele gespeichert'); },
     wday: v => wdaySheet(+v), swap: v => { closeSheet(); setDay(today(), r => { r.swap = v === '' ? null : +v; delete r.one; r.fin = false; }, v === '' ? 'Zurück zum Plan' : 'Training für heute getauscht'); },
     swaprest: () => { const i = st.plan.findIndex(L.isRest); if (i < 0) { closeSheet(); return toast('Dein Plan hat keinen Ruhetag. Leg zuerst einen fest.'); } A.swap(String(i)); },
-    dedit: v => openDay(+v), dgoal: v => { dread(); de.goal = v || null; drawDay(); }, dvb: () => { dread(); de.vb = !de.vb; drawDay(); }, drest: () => { de = { ...de, name: '', items: [], opt: [], emom: null, vb: false, sport: null, k: null, prev: null }; drawDay(); },
-    dsport: v => { dread(); if (v === (de.sport || '')) return;
-      if (v && de.k) fillSport(de.k, v);
-      else if (!v) { const t = TPL.find(x => x.k === de.k); if (de.prev) Object.assign(de, de.prev, { prev: null }); else if (t) { de.items = []; de.name = t.name; } de.sport = null; de.vb = false; }
-      else { if (!de.sport) keepDraft(); de.sport = v; }
-      drawDay(); },
+    dedit: v => openDay(+v), dgoal: v => { dread(); de.goal = v || null; drawDay(); }, drest: () => { $('#d-name').value = ''; Object.assign(de, { name: '', items: [], opt: [], emom: null, goal: null, vb: false, sport: null, k: null }); const i = de.i, old = st.plan && JSON.stringify(st.plan[i]); A.dsave(); if (old) toast(L.DAYS[i] + ' ist jetzt Ruhetag', 'Rückgängig', () => { st.plan[i] = JSON.parse(old); commit('Alles wie vorher'); }); },
+    dsport: v => { dread(); if (v) { if (de.sport !== v) de.k = null; de.vb = true; de.sport = v; } else { de.vb = false; if (!de.k) de.sport = null; } drawDay(); },
+    dfill: v => { const [sp, k] = v.split('|'), vb = de.vb && de.sport === sp; fillSport(k, sp); de.vb = vb; de.view = 'main'; drawDay(); }, dgrp: v => { de.grp = v; drawDay(); },
     sports: v => { sv = { sp: null, k: null, from: v || '', week: false }; sportSheet(); }, spick: v => { sv = { ...sv, sp: v || null, k: null, week: false }; sportSheet(); }, sview: v => { sv.k = v; sv.week = false; sportSheet(); }, sweek: () => { sv.week = true; sportSheet(); },
     prog: (v, b) => { ui.prog = v; ui.metric = null; render(); if (b) $('#p-ex').scrollIntoView(); },
-    dcopy: v => { const i = de.i, vb = de.vb, sp = de.sport, x = st.plan[+v]; openDay(+v); Object.assign(de, { i, vb: false, view: 'main' }); if (vb) { de.vb = true; de.sport = sp; if (x.sport !== sp) de.k = null; } folds.delete('dsug'); drawDay(); },
+    dcopy: v => { const i = de.i, vb = de.vb, sp = de.sport, x = st.plan[+v]; openDay(+v); Object.assign(de, { i, vb: false, view: 'main' }); if (vb) { de.vb = true; de.sport = sp; if (x.sport !== sp) de.k = null; } drawDay(); },
     dview: v => { dread(); de.view = v; sheet.scrollTop = 0; drawDay(); },
     splan: v => { const d = st.plan && st.plan[+v]; openDay(+v); de.vb = !!(d && d.vb && (d.sport || 'volleyball') === sv.sp); fillSport(sv.k, sv.sp); drawDay(); },
-    stoday: () => { de = { items: [], opt: [], fresh: {}, prev: null }; fillSport(sv.k, sv.sp); adopt(de.items); const one = { ...L.restDay(), name: de.name, sport: sv.sp, items: de.items }; de = null; closeSheet(); ui.tab = 'heute'; ui.work = false; ui.form = null; setDay(today(), r => { r.one = one; r.fin = false; }, 'Training für heute gewählt'); },
+    stoday: () => { de = { items: [], opt: [], fresh: {} }; fillSport(sv.k, sv.sp); adopt(de.items); const one = { ...L.restDay(), name: de.name, sport: sv.sp, items: de.items }; de = null; closeSheet(); ui.tab = 'heute'; ui.work = false; ui.form = null; setDay(today(), r => { r.one = one; r.fin = false; }, 'Training für heute gewählt'); },
     wsport: v => { closeSheet(); ui.tab = 'wissen'; render(true); const h = $('#w-' + v); if (h) h.scrollIntoView(); },
-    dtpl: v => { dread(); const t = TPL.find(x => x.k === v); if (de.sport) fillSport(v, de.sport); else if (de.k !== v) { if (de.k) de.mem[de.k] = { items: de.items, opt: de.opt, emom: de.emom, goal: de.goal }; const own = !de.k && de.items.length; Object.assign(de, { k: v, name: t.name }, own ? {} : { items: [], opt: [], emom: null, goal: null }, own ? {} : de.mem[v]); folds.add('dsug'); } drawDay(); }, dadd: v => { dread(); de.items.push(v); drawDay(); }, ddel: v => { dread(); de.items.splice(+v, 1); drawDay(); },
+    dadd: v => { const n = de.items.indexOf(v); if (n < 0) de.items.push(v); else de.items.splice(n, 1); drawDay(); }, ddel: v => { dread(); de.items.splice(+v, 1); drawDay(); },
     dup: v => { dread(); const n = +v, x = de.items.splice(n, 1)[0]; de.items.splice(n - 1, 0, x); drawDay(); },
-    dlib: v => { dread(); const id = draftId(v); if (de.fresh[id] && !de.sport) easy(de.fresh[id]); if (!de.items.includes(id)) de.items.push(id); drawDay(); },
-    dsave: () => { dread(); const d = de, rest = !d.items.length && !d.vb; adopt(d.items); ensurePlan()[d.i] = rest ? L.restDay() : { name: d.items.length ? d.name : spName(d.sport), goal: d.items.length ? d.goal : null, items: d.items, vb: d.vb, sport: d.sport || null, opt: d.emom ? [] : d.opt.filter(x => d.items.includes(x)), emom: d.items.length ? d.emom : null }; ui.form = null; commit(L.DAYS[d.i] + ' gespeichert'); },
+    dlib: v => { const id = draftId(v); if (de.fresh[id]) easy(de.fresh[id]); A.dadd(id); },
+    dsave: () => { dread(); const d = de, rest = !d.items.length && !d.vb; if (rest && d.name) return drawDay('Wähl noch mindestens eine Übung aus.'); adopt(d.items); ensurePlan()[d.i] = rest ? L.restDay() : { name: d.items.length ? d.name : spName(d.sport), goal: d.items.length ? d.goal : null, items: d.items, vb: d.vb, sport: d.sport || null, opt: d.emom ? [] : d.opt.filter(x => d.items.includes(x)), emom: d.items.length ? d.emom : null }; ui.form = null; commit(L.DAYS[d.i] + ' gespeichert'); },
     log: logSet, editset: editSet, ssave: saveSet,
     sdel: () => { const i = st.sets.findIndex(s => s.id === es.id), s = st.sets.splice(i, 1)[0]; commit(); toast('Satz gelöscht', 'Rückgängig', () => { st.sets.push(s); commit(); }); },
     step: (v, b) => { const i = document.getElementById(v), c = parse(i.value), d = Number(b.dataset.d); i.value = nf(Math.max(0, Math.round(((isNaN(c) ? 0 : c) + d) * 100) / 100)).replace(/\./g, ''); },
