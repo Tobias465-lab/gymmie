@@ -94,7 +94,7 @@
     const strip = `<div class="week">${[0, 1, 2, 3, 4, 5, 6].map(i => { const x = L.addDays(a, i), rec = st.days[x], ok = x === t ? S.todayDone : L.full(rec && rec.ok), p = L.dayPlan(st, x); const state = ok ? 'full' : S.used[x] ? 'joker' : ''; const lab = !p ? '' : L.isRest(p) ? 'Ruhe' : dayName(p);
       return `<button data-a="wday" data-v="${i}" class="${state} ${x === t ? 'now' : ''}" aria-label="${L.DAYS[i]}: ${esc(lab || 'kein Plan')}${ok ? ', alle Ziele geschafft' : S.used[x] ? ', Joker eingesetzt' : ''}"><span>${L.DAYS[i].slice(0, 2)}</span><i>${ok ? '✓' : S.used[x] ? 'J' : L.pdate(x).getDate()}</i></button>`; }).join('')}</div>`;
     const tr = g.train, rings = `<div class="goals">${ring(tr.ok ? 1 : tr.of ? tr.n / tr.of : 0, tr.ok, ICON.dumb, 'Training', tr.rest ? 'Ruhetag' : tr.ok ? 'Geschafft' : tr.of ? tr.n + ' von ' + tr.of : 'Offen', 'gtrain')}${ring((g.sleep.v || 0) / g.sleep.goal, g.sleep.ok, ICON.moon, 'Schlaf', g.sleep.v == null ? 'Eintragen' : nf(g.sleep.v) + ' von ' + nf(g.sleep.goal) + ' h', 'gsleep')}${ring((g.protein.v || 0) / g.protein.goal, g.protein.ok, ICON.food, 'Protein', (g.protein.v == null ? 0 : nf(g.protein.v)) + ' von ' + g.protein.goal + ' g', 'gprot')}</div>`;
-    return top + strip + rings + todayCard(d, tr, t) + backupHint();
+    return top + moveHint() + strip + rings + todayCard(d, tr, t) + backupHint();
   }
   function todayCard(d, tr, t) {
     if (!d) return `<section class="hero"><h1 style="margin:0">Stell deine Woche zusammen</h1><p class="why">Leg fest, was du an welchem Tag trainierst. Dann siehst du hier jeden Tag dein Training.</p><button class="btn pri" data-a="goplan">Wochenplan erstellen</button></section>${st.exercises.length ? '<button class="btn" style="margin-top:10px" data-a="free">Ohne Plan trainieren</button>' : ''}`;
@@ -496,7 +496,7 @@
       <label class="check"><input type="checkbox" data-c="sound" ${st.settings.sound ? 'checked' : ''}>Ton am Ende der Pause</label><p class="small mute">Die Pausenuhr meldet sich nur, solange Gymmie offen ist.</p></div>
     <h2>Am Handy installieren</h2><div class="card stack"><p><b>iPhone:</b> Seite in Safari öffnen, auf Teilen tippen, dann „Zum Home-Bildschirm“ und „Hinzufügen“. Je nach iOS-Version steht der Punkt unter „Mehr anzeigen“.</p><p><b>Android:</b> Seite in Chrome öffnen, Menü mit den drei Punkten, dann „Zum Startbildschirm hinzufügen“ oder „Installieren“.</p><p class="small mute">Am besten zuerst installieren und dann eintragen. Am iPhone können die Daten im Browser und in der installierten App getrennt sein. Dann exportieren und in der App importieren.</p></div>`;
   const hasUndo = () => { try { return !!localStorage.getItem(UNDO); } catch (e) { return false; } };
-  const vStart = () => `<div style="text-align:center;padding:14px 0"><img src="icon-192.png" alt="" width="96" height="96" style="border-radius:24px"><h1 style="margin-top:14px">Willkommen bei Gymmie</h1><p class="mute" style="margin-top:6px">Sag kurz, wer trainiert. Alles bleibt auf diesem Gerät.</p></div>
+  const vStart = () => moveHint() + `<div style="text-align:center;padding:14px 0"><img src="icon-192.png" alt="" width="96" height="96" style="border-radius:24px"><h1 style="margin-top:14px">Willkommen bei Gymmie</h1><p class="mute" style="margin-top:6px">Sag kurz, wer trainiert. Alles bleibt auf diesem Gerät.</p></div>
     <div class="card">${profFields(st.profile)}<p class="err" id="p-err" role="alert" hidden></p><button class="btn pri" style="margin-top:14px" data-a="start">Los geht’s</button></div>
     <button class="btn" style="margin-top:12px" data-a="import">Sicherung laden</button><p class="small mute" style="margin-top:14px">Bei Schmerzen, Vorerkrankungen oder nach längerer Pause sprich vor dem Training mit einer Ärztin oder einem Arzt.</p>`;
 
@@ -509,6 +509,13 @@
     if (!ok) { const a = document.createElement('a'), u = URL.createObjectURL(file); a.href = u; a.download = name; document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(u), 10000); }
     st.settings.lastExport = today(); save(); render(); toast('Sicherung erstellt');
   }
+  /* ---------- Umzug von GitHub Pages zu Cloudflare ---------- */
+  const NEW_URL = 'https://gymmie.t465-lab.workers.dev/', MOVED = /\.github\.io$/.test(location.hostname);
+  const moveHint = () => !MOVED ? '' : `<div class="card" style="margin-bottom:16px"><h3>Gymmie zieht um</h3><p class="mute" style="margin-top:4px">${ready() ? 'Nimm deine Daten in die neue App mit. Das dauert etwa zwei Minuten.' : 'Installier Gymmie gleich unter der neuen Adresse.'}</p><button class="btn" style="margin-top:10px" data-a="move">So geht’s</button></div>`;
+  const moveSheet = () => openSheet(head('Gymmie zieht um') + `<div class="card stack">
+    ${ready() ? '<h3>1. Daten sichern</h3><p>Am iPhone: „In Dateien sichern“ wählen. Merk dir, wo die Datei liegt.</p><button class="btn pri" data-a="export">Sicherung speichern</button>' : ''}
+    <h3>${ready() ? '2' : '1'}. Neue App installieren</h3><p>Öffne diese Adresse am iPhone in Safari, am Android-Handy in Chrome:</p><p style="overflow-wrap:anywhere"><b>${NEW_URL.slice(8, -1)}</b></p><button class="btn" data-a="movecopy">Adresse kopieren</button><p><b>iPhone:</b> Teilen, dann „Zum Home-Bildschirm“.</p><p><b>Android:</b> Menü mit den drei Punkten, dann „Installieren“ oder „Zum Startbildschirm hinzufügen“.</p>
+    ${ready() ? '<h3>3. Daten laden</h3><p>Öffne die neue App über ihr Symbol und tippe auf „Sicherung laden“. Wähl die Datei aus Schritt 1.</p><h3>4. Prüfen</h3><p>Schau, ob deine Sätze da sind. Erst dann lösch die alte App. Trag ab jetzt nur noch in der neuen ein.</p>' : ''}</div>`);
   let inc = null;
   function doImport() {
     const i = document.createElement('input'); i.type = 'file'; i.accept = '.json,application/json'; i.id = 'imp'; i.hidden = true; document.body.append(i);
@@ -613,7 +620,8 @@
     range: v => { ui.range = +v; render(); }, metric: v => { ui.metric = v; render(); },
     psave: () => { const e = readProfile(); if (e) { $('#p-err').textContent = e; $('#p-err').hidden = false; return; } save(); ui.form = null; render(); toast('Profil gespeichert'); },
     start: () => { const e = readProfile(); if (e) { $('#p-err').textContent = e; $('#p-err').hidden = false; return; } save(); render(true); },
-    export: doExport, import: doImport, imp: applyImport,
+    export: doExport, import: doImport, imp: applyImport, move: moveSheet,
+    movecopy: () => { const no = () => toast('Kopieren ging nicht. Tipp die Adresse bitte ab.'); try { navigator.clipboard.writeText(NEW_URL).then(() => toast('Adresse kopiert'), no); } catch (e) { no(); } },
     undo: () => { try { st = L.clean(JSON.parse(localStorage.getItem(UNDO))).state; localStorage.removeItem(UNDO); } catch (e) { return toast('Rückgängig war nicht möglich'); } theme(); commit('Import rückgängig gemacht'); },
     wipe: () => confirmSheet('Alle Daten löschen?', 'Profil, Plan, Übungen und ' + st.sets.length + ' Sätze werden von diesem Gerät entfernt. Das geht nicht rückgängig, außer du hast eine Sicherung.', 'Alles löschen', 'wipe2'),
     wipe2: () => { try { Object.keys(localStorage).filter(k => k.startsWith(KEY)).forEach(k => localStorage.removeItem(k)); } catch (e) {} st = L.blank(); em = null; ui.tab = 'heute'; ui.work = false; ui.sel = ui.form = null; stopTimer(); closeSheet(); theme(); render(true); },
