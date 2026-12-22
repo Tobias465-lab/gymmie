@@ -480,6 +480,47 @@
     { name: 'Diamant', at: 14000 }, { name: 'Master', at: 25000 }, { name: 'Gymmie', at: 40000 }
   ];
   const RP = { set: 10, dayMax: 200, week: 100, pb: 50, game: 40, goals: 20 };
+  /* Wochenwertung: höchstens 1000 Punkte, jeden Montag neu. Gemessen wird jeder an seinem eigenen Plan und eigenen Bestwerten. */
+  const WP = { train: 500, photo: 200, best: 200, days: 100, bestMax: 4, dayMax: 5 };
+  const planGoal = st => st.plan ? clamp(st.plan.filter(d => !isRest(d)).length, 3, 5) : 3;
+  /* Zählt als Trainingstag: Sport eingetragen, mind. 6 Arbeitssätze oder ein kürzeres Training ganz geschafft (mind. 3 Sätze). */
+  const trained = (st, date) => {
+    if ((st.games || []).some(g => g.date === date)) return true;
+    const n = st.sets.filter(s => s.date === date && !s.warm).length, r = st.days[date];
+    return n >= 6 || (n >= 3 && !!r && !r.fin && !!(r.ok || [])[0]);
+  };
+  /* Wochen, in denen eine Übung einen neuen Bestwert brachte. Sprünge über 20 % sind meist Tippfehler und zählen nicht. */
+  const bestWeeks = st => {
+    const out = {};
+    for (const ex of st.exercises) {
+      const seen = new Set(); let best = null;
+      for (const p of series(st, ex, ex.goal === 'jump' ? 'height' : 'e1')) {
+        if (best != null && p.v > best * 1.005 && p.v <= best * 1.2) seen.add(weekStart(p.date));
+        best = best == null ? p.v : Math.max(best, p.v);
+      }
+      seen.forEach(w => { out[w] = (out[w] || 0) + 1; });
+    }
+    return out;
+  };
+  const weekScore = (st, date, bests) => {
+    const start = weekStart(date), ds = [0, 1, 2, 3, 4, 5, 6].map(i => addDays(start, i)), goal = (st.weekGoal || {})[start] || planGoal(st);
+    const did = ds.filter(d => trained(st, d)), photos = did.filter(d => st.days[d] && st.days[d].foto), nb = (bests || bestWeeks(st))[start] || 0, fd = ds.filter(d => st.days[d] && full(st.days[d].ok)).length;
+    const share = n => Math.min(1, n / goal);
+    const o = { start, goal, n: did.length, photos: photos.length, bests: nb, fullDays: fd, train: Math.round(WP.train * share(did.length)), photo: Math.round(WP.photo * share(photos.length)), best: WP.best * Math.min(nb, WP.bestMax) / WP.bestMax, days: WP.days * Math.min(fd, WP.dayMax) / WP.dayMax };
+    o.total = o.train + o.photo + o.best + o.days; return o;
+  };
+  const scoreSince = (st, from) => {
+    const dates = [...st.sets.map(s => s.date), ...(st.games || []).map(g => g.date), ...Object.keys(st.days)], b = bestWeeks(st);
+    return [...new Set(dates.map(weekStart))].filter(w => w >= from).reduce((a, w) => a + weekScore(st, w, b).total, 0);
+  };
+  /* Umstieg auf die Wochenwertung: Was nach alter Rechnung erreicht war, bleibt als Sockel stehen. Außerdem hält die Woche
+     ihr Ziel fest, sobald trainiert wurde, damit eine Planänderung die laufende Wertung nicht verschiebt. */
+  const settle = (st, today) => {
+    const s = st.settings, w = weekStart(today);
+    if (!s.from) { s.base = Math.max(0, points(st).total - scoreSince(st, w)); s.from = w; }
+    if (!st.weekGoal) st.weekGoal = {};
+    if (!st.weekGoal[w] && [...st.sets, ...(st.games || [])].some(x => x.date >= w && x.date <= today)) st.weekGoal[w] = planGoal(st);
+  };
   const points = (st) => {
     const by = Object.fromEntries(st.exercises.map(e => [e.id, e]));
     const days = {}, trainDays = new Set();
@@ -504,6 +545,7 @@
         best = best == null ? p.v : Math.max(best, p.v);
       }
     }
+    if (st.settings.from) total = (st.settings.base || 0) + scoreSince(st, st.settings.from);
     return { total, pbs, weeks, days: trainDays.size };
   };
   const rankOf = total => {
@@ -529,7 +571,7 @@
 
   /* ---------- Daten prüfen (Laden und Import) ---------- */
   const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 9);
-  const blank = () => ({ app: 'gymmie', version: 3, profile: { height: null, trainingAge: null, reach: null, volleyball: false, weights: [] }, exercises: [], sets: [], games: [], plan: null, days: {}, settings: { theme: 'dark', lastExport: null, rankSeen: 0, sound: true, sleepGoal: 8, proteinPerKg: 1.6 } });
+  const blank = () => ({ app: 'gymmie', version: 3, profile: { height: null, trainingAge: null, reach: null, volleyball: false, weights: [] }, exercises: [], sets: [], games: [], plan: null, days: {}, weekGoal: {}, settings: { from: null, base: 0, theme: 'dark', lastExport: null, rankSeen: 0, sound: true, sleepGoal: 8, proteinPerKg: 1.6 } });
   const num = (v, a, b) => typeof v === 'number' && isFinite(v) && v >= a && v <= b ? v : null;
   const str = (v, n) => typeof v === 'string' ? v.slice(0, n) : '';
   const clean = raw => {
@@ -574,10 +616,13 @@
     if (raw.days && typeof raw.days === 'object') for (const k of Object.keys(raw.days)) {
       const d = raw.days[k]; if (!isDate(k) || !d || typeof d !== 'object') { dropped++; continue; }
       o.days[k] = { sleep: num(d.sleep, 0, 24), protein: num(d.protein, 0, 1000), fin: !!d.fin, swap: Number.isInteger(d.swap) ? num(d.swap, 0, 6) : null, ok: Array.isArray(d.ok) && d.ok.length === 3 ? d.ok.map(Boolean) : [false, false, false] };
+      if (d.foto) o.days[k].foto = true;
       if (d.one && typeof d.one === 'object') o.days[k].one = cleanDay(d.one);
     }
+    const isWeek = d => isDate(d) && weekStart(d) === d, wg = raw.weekGoal;
+    if (wg && typeof wg === 'object') for (const k of Object.keys(wg)) if (isWeek(k) && Number.isInteger(wg[k]) && num(wg[k], 3, 5)) o.weekGoal[k] = wg[k];
     const t = raw.settings || {};
-    o.settings = { theme: ['dark', 'light', 'auto'].includes(t.theme) ? t.theme : 'dark', lastExport: isDate(t.lastExport) ? t.lastExport : null, rankSeen: num(t.rankSeen, 0, 6) || 0, sound: t.sound !== false, sleepGoal: num(t.sleepGoal, 5, 12) || 8, proteinPerKg: num(t.proteinPerKg, 0.8, 3) || 1.6 };
+    o.settings = { from: isWeek(t.from) ? t.from : null, base: isWeek(t.from) ? num(t.base, 0, 1e7) || 0 : 0, theme: ['dark', 'light', 'auto'].includes(t.theme) ? t.theme : 'dark', lastExport: isDate(t.lastExport) ? t.lastExport : null, rankSeen: num(t.rankSeen, 0, 6) || 0, sound: t.sound !== false, sleepGoal: num(t.sleepGoal, 5, 12) || 8, proteinPerKg: num(t.proteinPerKg, 0.8, 3) || 1.6 };
     return { state: o, dropped };
   };
   /* Zusammenführen: Vorhandenes bleibt, Neues kommt dazu. */
@@ -589,11 +634,15 @@
     b.profile.weights.forEach(w => { if (!d.has(w.date)) o.profile.weights.push(w); });
     if (!o.plan) o.plan = b.plan;
     for (const k in b.days) if (!o.days[k]) o.days[k] = b.days[k];
+    o.weekGoal = { ...b.weekGoal, ...o.weekGoal };
+    // Sockel der alten Punkte: der frühere Umstieg gilt, bei gleichem der höhere.
+    const x = o.settings, y = b.settings;
+    if (y.from && (!x.from || y.from < x.from || (y.from === x.from && y.base > x.base))) { x.from = y.from; x.base = y.base; }
     for (const k of ['height', 'trainingAge', 'reach']) if (o.profile[k] == null) o.profile[k] = b.profile[k];
     return o;
   };
 
-  const L = { SPORTS, gameSport, sportsOf, DAYS, wd, eff, goalOf, restDay, isRest, full, dayPlan, dayItems, emomItems, emomSets, trainState, proteinGoal, goals, okList, sync, dayStreak, planHints, GOALS, REP_LIMITS, MUSCLES, WEEK_SETS, WEEK_DAYS, RANKS, RP, isQuality, dstr, pdate, addDays, diffDays, weekStart, isDate, factor, maxReps, bwAt, share, setLoad, setE1, setsOf, sessionsOf, estimate, cfg, plan, status, queue, weekMuscles, series, stalled, points, rankOf, streak, exRank, uid, blank, clean, merge, nf, kgx, jumpCap, contactsOn, rnd };
+  const L = { SPORTS, gameSport, sportsOf, DAYS, wd, eff, goalOf, restDay, isRest, full, dayPlan, dayItems, emomItems, emomSets, trainState, proteinGoal, goals, okList, sync, dayStreak, planHints, GOALS, REP_LIMITS, MUSCLES, WEEK_SETS, WEEK_DAYS, RANKS, RP, isQuality, dstr, pdate, addDays, diffDays, weekStart, isDate, factor, maxReps, bwAt, share, setLoad, setE1, setsOf, sessionsOf, estimate, cfg, plan, status, queue, weekMuscles, series, stalled, points, WP, weekScore, trained, settle, rankOf, streak, exRank, uid, blank, clean, merge, nf, kgx, jumpCap, contactsOn, rnd };
   root.L = L;
   if (typeof module !== 'undefined' && module.exports) module.exports = L;
 })(typeof window !== 'undefined' ? window : globalThis);

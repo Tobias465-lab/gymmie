@@ -2,9 +2,13 @@
 // Das Passwort verlässt das Gerät nie: Die App schickt einen daraus abgeleiteten Schlüssel (PBKDF2, siehe social.js).
 
 export const FIELDS = ['rank', 'streak', 'training', 'bests', 'sleep', 'protein', 'weight'];
-const DEFAULT_VIS = { rank: true, streak: true, training: false, bests: false, sleep: false, protein: false, weight: false };
+// Fotos liegen in einer eigenen Tabelle, die Freigabe läuft aber über dieselben Einstellungen.
+const VIS = [...FIELDS, 'photo'];
+const DEFAULT_VIS = { rank: true, streak: true, training: false, bests: false, sleep: false, protein: false, weight: false, photo: true };
 const NAME = /^[\p{L}\p{N}_.-]{3,20}$/u, AUTH = /^[A-Za-z0-9_-]{43}$/, ID = /^[a-f0-9]{24}$/, DATE = /^\d{4}-\d{2}-\d{2}$/;
 const DAY = 86400000, SESSION = 180 * DAY, MAX_FRIENDS = 100;
+// Fotos: base64-JPEG, klein gerechnet von der App. 7 Tage sichtbar, danach löscht sie der stündliche Lauf.
+const KEEP = 7 * DAY, MAX_PHOTO = 300000, MAX_PHOTOS = 1500, JPEG = /^\/9j\/[A-Za-z0-9+/]+={0,2}$/;
 
 class Fail extends Error { constructor(status, msg) { super(msg); this.status = status; } }
 const fail = (status, msg) => { throw new Fail(status, msg); };
@@ -16,6 +20,8 @@ const SCHEMA = [
   // Eine Freundschaft sind zwei Zeilen. vis in der Zeile (owner, friend) sagt, was friend von owner sieht.
   "CREATE TABLE IF NOT EXISTS links (owner TEXT NOT NULL, friend TEXT NOT NULL, state TEXT NOT NULL CHECK (state IN ('asked','ok','blocked')), vis TEXT NOT NULL DEFAULT '{}', PRIMARY KEY (owner, friend))",
   'CREATE INDEX IF NOT EXISTS links_friend ON links (friend)',
+  'CREATE TABLE IF NOT EXISTS photos (owner TEXT NOT NULL, date TEXT NOT NULL, created INTEGER NOT NULL, img TEXT NOT NULL, PRIMARY KEY (owner, date))',
+  'CREATE INDEX IF NOT EXISTS photos_created ON photos (created)',
   'CREATE TABLE IF NOT EXISTS hits (k TEXT PRIMARY KEY, n INTEGER NOT NULL, until INTEGER NOT NULL)'
 ];
 let ready = null;
@@ -46,7 +52,7 @@ const num = (v, min, max) => typeof v === 'number' && isFinite(v) && v >= min &&
 const day = v => typeof v === 'string' && DATE.test(v) ? v : null;
 const text = (v, n) => typeof v === 'string' ? v.replace(/[\u0000-\u001f\u007f\u200b-\u200f\u202a-\u202e\u2066-\u2069]/g, '').trim().slice(0, n) : '';
 const READ = {
-  rank: d => { const total = num(d.total, 0, 1e7), week = num(d.week, 0, 1e5), start = day(d.start); return total != null && week != null && start ? { total, week, start } : null; },
+  rank: d => { const total = num(d.total, 0, 1e7), week = num(d.week, 0, 1e5), start = day(d.start); const prev = num(d.prev, 0, 1e5); return total != null && week != null && start ? { total, week, start, ...(prev != null ? { prev } : {}) } : null; },
   streak: d => { const n = num(d.n, 0, 1e5), date = day(d.date); return n != null && date ? { n, date } : null; },
   training: d => { const n = num(d.n, 0, 7), start = day(d.start), last = day(d.last); return n != null && start ? { n, start, last } : null; },
   bests: d => { const l = Array.isArray(d) ? d.slice(0, 20).map(b => b && ({ name: text(b.name, 60), v: text(b.v, 40) })).filter(b => b && b.name && b.v) : []; return l.length ? l : null; },
@@ -61,11 +67,12 @@ export const readData = d => {
 };
 const readVis = (v, all) => {
   const o = {}; if (!v || typeof v !== 'object') return all ? { ...DEFAULT_VIS } : o;
-  for (const f of FIELDS) if (typeof v[f] === 'boolean') o[f] = v[f]; else if (all) o[f] = false;
+  for (const f of VIS) if (typeof v[f] === 'boolean') o[f] = v[f]; else if (all) o[f] = f === 'photo';
   return o;
 };
 const json = s => { try { return JSON.parse(s) || {}; } catch (e) { return {}; } };
 export const filter = (data, vis, own) => { const o = {}; for (const f of FIELDS) if ((typeof own[f] === 'boolean' ? own[f] : vis[f]) === true && data[f]) o[f] = data[f]; return o; };
+const seesPhoto = (vis, own) => typeof own.photo === 'boolean' ? own.photo : vis.photo !== false;
 
 /* Nur speichern, was zumindest ein Freund sehen darf oder was allgemein freigegeben ist. */
 async function prune(db, id, vis, data) {
@@ -98,16 +105,18 @@ async function whoami(req, db) {
 const pass = async (u, auth) => same(await sha(u.salt + auth), u.hash);
 
 async function me(db, u) {
-  const vis = json(u.vis);
-  const [mine, theirs] = (await db.batch([
+  const vis = { photo: true, ...json(u.vis) };
+  const [mine, theirs, shots] = (await db.batch([
     db.prepare('SELECT l.friend AS id, l.state, l.vis, u.name FROM links l JOIN users u ON u.id = l.friend WHERE l.owner = ?').bind(u.id),
-    db.prepare("SELECT l.owner AS id, l.state, l.vis, u.name, u.vis AS uvis, u.data, u.updated FROM links l JOIN users u ON u.id = l.owner WHERE l.friend = ? AND l.state != 'blocked'").bind(u.id)
+    db.prepare("SELECT l.owner AS id, l.state, l.vis, u.name, u.vis AS uvis, u.data, u.updated FROM links l JOIN users u ON u.id = l.owner WHERE l.friend = ? AND l.state != 'blocked'").bind(u.id),
+    db.prepare("SELECT owner, date, created FROM photos WHERE created > ?1 AND (owner = ?2 OR owner IN (SELECT owner FROM links WHERE friend = ?2 AND state = 'ok')) ORDER BY created DESC").bind(Date.now() - KEEP, u.id)
   ])).map(r => r.results);
   const by = Object.fromEntries(mine.map(m => [m.id, m]));
+  const photos = id => shots.filter(p => p.owner === id).map(p => ({ date: p.date, at: p.created }));
   const pick = l => l.map(({ id, name }) => ({ id, name }));
   return {
-    id: u.id, name: u.name, vis,
-    friends: theirs.filter(t => t.state === 'ok' && by[t.id] && by[t.id].state === 'ok').map(t => ({ id: t.id, name: t.name, updated: t.updated, data: filter(json(t.data), json(t.uvis), json(t.vis)), vis: json(by[t.id].vis) })),
+    id: u.id, name: u.name, vis, photos: photos(u.id),
+    friends: theirs.filter(t => t.state === 'ok' && by[t.id] && by[t.id].state === 'ok').map(t => ({ id: t.id, name: t.name, updated: t.updated, data: filter(json(t.data), json(t.uvis), json(t.vis)), vis: json(by[t.id].vis), photos: seesPhoto(json(t.uvis), json(t.vis)) ? photos(t.id) : [] })),
     incoming: pick(theirs.filter(t => t.state === 'asked' && !(by[t.id] && by[t.id].state === 'blocked'))),
     outgoing: pick(mine.filter(m => m.state === 'asked')), blocked: pick(mine.filter(m => m.state === 'blocked'))
   };
@@ -209,6 +218,30 @@ const USER = {
     ]);
     return me(db, u);
   },
+  // Ein Foto pro Trainingstag. Der Zeitpunkt kommt vom Server, das Datum darf wegen der Zeitzone um einen Tag abweichen.
+  async photo(db, u, b) {
+    const date = day(b.date), now = Date.now();
+    if (!date || !(Math.abs(Date.parse(date + 'T12:00:00Z') - now) < 1.6 * DAY)) fail(400, 'Das Foto muss von heute sein.');
+    if (typeof b.img !== 'string' || b.img.length > MAX_PHOTO || !JPEG.test(b.img)) fail(400, 'Mit dem Foto stimmt etwas nicht. Nimm es noch einmal auf.');
+    await limit(db, 'photo:' + u.id, 15, DAY);
+    await db.prepare('DELETE FROM photos WHERE created < ?').bind(now - KEEP).run();
+    if ((await db.prepare('SELECT COUNT(*) AS n FROM photos').first()).n >= MAX_PHOTOS) fail(503, 'Gerade ist kein Platz für neue Fotos. Probier es morgen noch einmal.');
+    await db.prepare('INSERT INTO photos (owner, date, created, img) VALUES (?1, ?2, ?3, ?4) ON CONFLICT (owner, date) DO UPDATE SET created = ?3, img = ?4').bind(u.id, date, now, b.img).run();
+    return me(db, u);
+  },
+  async photoget(db, u, b) {
+    const id = readId(b.id), date = day(b.date) || fail(400, 'Ungültige Anfrage.');
+    if (id !== u.id) {
+      const l = await db.prepare("SELECT l.vis, u.vis AS uvis FROM links l JOIN users u ON u.id = l.owner JOIN links r ON r.owner = l.friend AND r.friend = l.owner AND r.state = 'ok' WHERE l.owner = ? AND l.friend = ? AND l.state = 'ok'").bind(id, u.id).first();
+      if (!l || !seesPhoto(json(l.uvis), json(l.vis))) fail(404, 'Dieses Foto gibt es nicht mehr.');
+    }
+    const p = await db.prepare('SELECT img FROM photos WHERE owner = ? AND date = ? AND created > ?').bind(id, date, Date.now() - KEEP).first();
+    return p || fail(404, 'Dieses Foto gibt es nicht mehr.');
+  },
+  async photodel(db, u, b) {
+    await db.prepare('DELETE FROM photos WHERE owner = ? AND date = ?').bind(u.id, day(b.date) || fail(400, 'Ungültige Anfrage.')).run();
+    return me(db, u);
+  },
   async password(db, u, b) {
     await limit(db, 'pw:' + u.id, 10, DAY / 24);
     if (!(await pass(u, readAuth(b.old)))) fail(403, 'Das bisherige Passwort stimmt nicht.');
@@ -223,6 +256,7 @@ const USER = {
     await limit(db, 'pw:' + u.id, 10, DAY / 24);
     if (!(await pass(u, readAuth(b.auth)))) fail(403, 'Das Passwort stimmt nicht.');
     await db.batch([
+      db.prepare('DELETE FROM photos WHERE owner = ?').bind(u.id),
       db.prepare('DELETE FROM links WHERE owner = ?1 OR friend = ?1').bind(u.id),
       db.prepare('DELETE FROM sessions WHERE user = ?').bind(u.id),
       db.prepare('DELETE FROM users WHERE id = ?').bind(u.id)
@@ -234,6 +268,7 @@ const USER = {
 const reply = (body, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' } });
 
 export default {
+  async scheduled(ev, env) { await init(env.DB); await env.DB.prepare('DELETE FROM photos WHERE created < ?').bind(Date.now() - KEEP).run(); },
   async fetch(req, env) {
     const url = new URL(req.url);
     if (!url.pathname.startsWith('/api/')) return env.ASSETS.fetch(req);
@@ -241,7 +276,7 @@ export default {
       const op = url.pathname.slice(5), open = Object.hasOwn(OPEN, op);
       if (!open && !Object.hasOwn(USER, op)) fail(404, 'Das gibt es nicht.');
       if (req.method !== 'POST' || !/^application\/json\b/.test(req.headers.get('Content-Type') || '')) fail(405, 'Ungültige Anfrage.');
-      const raw = await req.text(); if (raw.length > 10000) fail(413, 'Zu viele Daten.');
+      const raw = await req.text(); if (raw.length > (op === 'photo' ? MAX_PHOTO + 200 : 10000)) fail(413, 'Zu viele Daten.');
       let b; try { b = JSON.parse(raw); } catch (e) { fail(400, 'Ungültige Anfrage.'); }
       if (!b || typeof b !== 'object' || Array.isArray(b)) fail(400, 'Ungültige Anfrage.');
       await init(env.DB);

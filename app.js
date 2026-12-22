@@ -18,10 +18,11 @@
     let raw = null;
     try { raw = localStorage.getItem(KEY); } catch (e) { broken = true; }
     if (!raw) return L.blank();
-    try { return L.clean(JSON.parse(raw)).state; }
+    try { const o = L.clean(JSON.parse(raw)).state; L.settle(o, today()); return o; }
     catch (e) { try { localStorage.setItem(KEY + '.defekt', raw); } catch (_) {} setTimeout(() => toast('Gespeicherte Daten waren nicht lesbar. Spiel eine Sicherung ein.'), 300); return L.blank(); }
   };
   const save = () => {
+    L.settle(st, today());
     if (st.profile.weights.length) L.sync(st, today());
     try { localStorage.setItem(KEY, JSON.stringify(st)); if (social) social.changed(); return true; }
     catch (e) { toast('Speichern nicht möglich. Sichere deine Daten unter Profil.'); return false; }
@@ -99,7 +100,7 @@
   }
   function todayCard(d, tr, t) {
     if (!d) return `<section class="hero"><h1 style="margin:0">Stell deine Woche zusammen</h1><p class="why">Leg fest, was du an welchem Tag trainierst. Dann siehst du hier jeden Tag dein Training.</p><button class="btn pri" data-a="goplan">Wochenplan erstellen</button></section><button class="btn" style="margin-top:10px" data-a="sports">Trainings für deine Sportart</button>${st.exercises.length ? '<button class="btn" style="margin-top:10px" data-a="free">Ohne Plan trainieren</button>' : ''}`;
-    const extra = '<button class="btn" style="margin-top:10px" data-a="free">Etwas anderes machen</button>';
+    const extra = (social && (!L.isRest(d) || L.trained(st, t)) ? social.photoBtn() : '') + '<button class="btn" style="margin-top:10px" data-a="free">Etwas anderes machen</button>';
     if (L.isRest(d)) { let n = 1; while (n < 7 && L.isRest(L.dayPlan(st, L.addDays(t, n)))) n++; const nx = n < 7 ? L.dayPlan(st, L.addDays(t, n)) : null;
       return `<section class="card rest"><h2 style="margin:0">Ruhetag</h2><p class="mute" style="margin-top:6px">Erholung gehört zum Training. Dein Trainingsziel ist heute erfüllt.${nx ? ` ${n === 1 ? 'Morgen' : 'Am ' + L.DAYS[L.wd(L.addDays(t, n))]}: ${esc(dayName(nx))}.` : ''}</p></section>${extra}`; }
     const its = items(), game = d.vb && didToday(d.sport || 'volleyball'), em_ = L.emomItems(st, t), started = its.some(i => i.plan.doneSets) || (d.emom && tr.n > 0), rec = st.days[t] || {};
@@ -559,7 +560,7 @@
   function applyImport(mode) {
     const kg = st.profile.weights;
     if (st.sets.length || st.exercises.length) try { localStorage.setItem(UNDO, JSON.stringify(st)); } catch (e) { return toast('Zu wenig Speicher. Es wurde nichts geändert.'); }
-    const old = st; st = mode === 'merge' ? L.merge(st, inc.state) : inc.state;
+    const old = st; L.settle(inc.state, today()); st = mode === 'merge' ? L.merge(st, inc.state) : inc.state;
     if (!st.profile.weights.length) st.profile.weights = kg;
     st.settings.rankSeen = L.rankOf(L.points(st).total).i;
     if (!save()) { st = old; return; }
@@ -567,7 +568,12 @@
   }
 
   const ranksSheet = () => { const p = L.points(st), r = L.rankOf(p.total); openSheet(head('Dein Rang') + `<div class="party"><img src="${rankImg(r.i)}" alt="" style="width:150px;height:150px"><h1>${r.name}</h1><p class="mute">${nf(p.total)} Punkte</p></div><div class="card ranks">${RANKS.map((x, i) => `<div class="${i > r.i ? 'off' : ''}"><img src="${rankImg(i)}" alt=""><b>${x.name}</b><br><span class="mute">${nf(x.at)}</span></div>`).join('')}</div>
-    <div class="card stack"><h3>So bekommst du Punkte</h3><p>${L.RP.set} pro geplantem Satz, höchstens ${L.RP.dayMax} pro Tag</p><p>${L.RP.game} für jeden Tag mit eingetragenem Sport</p><p>${L.RP.goals} für jeden Tag mit allen 3 Zielen</p><p>${L.RP.week} für jede Woche mit mindestens 2 Trainingstagen</p><p>${L.RP.pb} für einen neuen Bestwert, je Übung einmal pro Woche</p><p class="small mute">Zusätzliche Sätze über den Plan hinaus geben keine Punkte. Einzelne Übungen haben eigene Abzeichen nach Kraft im Verhältnis zum Körpergewicht oder nach Sprunghöhe. Beides sind Spielwertungen, keine Studienwerte.</p></div>`); };
+    ${weekCard()}
+    <div class="card small stack" style="margin-top:10px"><p>Dein Wochenziel sind die Trainingstage aus deinem Plan, mindestens 3 und höchstens 5. Mehr Tage oder mehr Sätze bringen keine Extrapunkte.</p><p>Ein Tag zählt mit mindestens 6 Sätzen, mit eingetragenem Sport oder wenn du ein kürzeres Training ganz schaffst.</p><p>Bestwerte misst du nur an dir selbst. Wie viel Kilo andere heben, ist egal.</p><p>Aus den Wochenpunkten wächst dein Rang. Was du vor der Umstellung gesammelt hast, bleibt.</p><p class="mute">Das sind Spielwertungen, keine Studienwerte.</p></div>`); };
+  function weekCard() {
+    const w = L.weekScore(st, today()), W = L.WP, row = (n, sub, v, max) => `<div class="meter ${v >= max ? 'ok' : ''}"><div class="row"><span>${n} <span class="small mute">${sub}</span></span><span>${nf(v)} / ${max}</span></div><div class="bar"><i style="width:${v / max * 100}%"></i></div></div>`;
+    return `<div class="card" style="margin-top:10px"><div class="row" style="justify-content:space-between"><h3>Deine Woche</h3><b class="val">${nf(w.total)}</b></div>${row('Training', w.n + ' von ' + w.goal + ' Tagen', w.train, W.train)}${row('Gym-Foto', social && social.on() ? w.photos + ' von ' + w.goal + ' Tagen' : 'braucht ein Konto', w.photo, W.photo)}${row('Neue Bestwerte', w.bests + ' von ' + W.bestMax + ' Übungen', w.best, W.best)}${row('Alle 3 Tagesziele', w.fullDays + ' von ' + W.dayMax + ' Tagen', w.days, W.days)}</div>`;
+  }
 
   const confirmSheet = (title, text, label, act) => openSheet(head(title) + `<p>${esc(text)}</p><div class="btns" style="margin-top:16px"><button class="btn" data-a="close">Abbrechen</button><button class="btn bad" data-a="${act}">${esc(label)}</button></div>`);
 
@@ -668,7 +674,7 @@
   document.addEventListener('change', e => { const c = e.target.dataset && e.target.dataset.c; if (c === 'prog') { ui.prog = e.target.value; ui.metric = null; render(); } if (c === 'sound') { st.settings.sound = e.target.checked; save(); } });
   document.addEventListener('focusin', e => { if (e.target.matches('.step input')) setTimeout(() => e.target.select(), 0); });
 
-  if (TABS.freunde) { social = Social.create({ $, esc, nf, head, openSheet, closeSheet, toast, rankImg, today, dlong, state: () => st, render: () => render(), visible: () => ui.tab === 'freunde' && !sheet.open || !!social.news() }); Object.assign(A, social.actions); }
+  if (TABS.freunde) { social = Social.create({ $, esc, nf, head, openSheet, closeSheet, toast, rankImg, today, dlong, weekCard, photo: (d, on) => setDay(d, r => { if (on) r.foto = true; else delete r.foto; }), state: () => st, render: () => render(), visible: () => ui.tab === 'freunde' && !sheet.open || !!social.news() }); Object.assign(A, social.actions); }
   theme(); render();
   if (broken) toast('Dieser Browser erlaubt kein Speichern. Öffne Gymmie nicht im privaten Modus.');
   if ('serviceWorker' in navigator && /^https?:$/.test(location.protocol)) {

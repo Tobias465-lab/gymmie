@@ -127,3 +127,12 @@ details>summary::after{content:"▾";margin-left:6px}details[open]>summary::afte
 /* Freunde */
 nav button{position:relative}nav .dot{position:absolute;top:8px;left:calc(50% + 10px);width:10px;height:10px;border-radius:50%;background:var(--bad)}
 .item .pos{font:700 20px/1 var(--num);min-width:22px;text-align:center;color:var(--mute);flex:none}.item.mine{outline:2px solid var(--acc);outline-offset:-2px}
+/* Gym-Fotos */
+.photo{display:block;width:100%;max-height:60vh;min-height:200px;object-fit:contain;background:#000;border-radius:16px}
+.shots{display:flex;gap:10px;overflow-x:auto;padding-bottom:6px}
+.shots button{flex:0 0 132px;text-align:left;display:flex;flex-direction:column}
+.shots img{width:132px;height:160px;object-fit:cover;border-radius:14px;background:var(--card2);margin-bottom:6px}
+.shots b{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.chips.tight>*{flex:1 1 auto;padding:8px 6px;font-size:15px;white-space:nowrap}
+.meter .row>span:last-child{white-space:nowrap}
+@media (max-width:350px){.chips.tight{gap:5px}.chips.tight>*{font-size:14px;padding:8px 3px}}

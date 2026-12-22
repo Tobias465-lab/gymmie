@@ -183,7 +183,7 @@
       { ev: 'rule', h: 'Körpergewicht zählt voll', d: 'Bei Klimmzügen und Dips rechnet die App mit 100 % Körpergewicht plus Zusatz. Genau genommen bewegen sich Hände und Unterarme kaum mit, das fällt wenig ins Gewicht.', s: [] },
       { ev: 'mixed', h: 'Erst Wiederholungen, dann Gewicht', d: 'Beides sind brauchbare Wege, sich zu steigern (8-Wochen-Studie, Beinübungen). Die genaue Schwelle in der App ist eine Faustregel. Ab 2 Jahren Trainingsalter musst du sie zweimal bestätigen.', s: ['plotkin'] },
       { ev: 'rule', h: 'Ein Tag Abstand pro Muskel', d: 'Praktische Verteilung. Du kannst eine Übung jederzeit trotzdem antippen und trainieren.', s: [] },
-      { ev: 'rule', h: 'Ränge', d: 'Reine Motivation. Punkte und Stufen hat Gymmie festgelegt, sie stammen aus keiner Studie und unterscheiden nicht nach Alter oder Geschlecht.', s: [] } ] }
+      { ev: 'rule', h: 'Ränge und Wochenpunkte', d: 'Reine Motivation. Punkte und Stufen hat Gymmie festgelegt, sie stammen aus keiner Studie und unterscheiden nicht nach Alter oder Geschlecht.', s: [] } ] }
   ];
   const SOURCES = {
     acsm: { a: 'Currier BS, D’Souza AC, Fiatarone Singh MA et al.', y: 2026, t: 'ACSM Position Stand: Resistance Training Prescription for Muscle Function, Hypertrophy, and Physical Performance in Healthy Adults: An Overview of Reviews', j: 'Med Sci Sports Exerc 58(4):851–872', u: 'https://doi.org/10.1249/MSS.0000000000003897', r: 'Volltext in Auszügen' },

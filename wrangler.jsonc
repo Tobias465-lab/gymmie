@@ -4,6 +4,8 @@
   "main": "server/worker.js",
   "compatibility_date": "2026-12-01",
   "workers_dev": true,
+  // Stündlich: Gym-Fotos löschen, die älter als 7 Tage sind.
+  "triggers": { "crons": ["17 * * * *"] },
   "assets": { "directory": ".", "binding": "ASSETS", "run_worker_first": ["/api/*"] },
   // Die Datenbank legt Cloudflare beim ersten Veröffentlichen selbst an, die Tabellen legt der Server an.
   "d1_databases": [{ "binding": "DB", "database_name": "gymmie" }]
