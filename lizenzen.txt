@@ -5,3 +5,6 @@ BodyParts3D, © The Database Center for Life Science licensed under CC Attributi
 Quelle: https://dbarchive.biosciencedbc.jp/en/bodyparts3d/
 Lizenz: https://creativecommons.org/licenses/by/4.0/
 Geändert für Gymmie: Muskeln ausgewählt und zusammengefasst, Proportionen verändert, als flache Formen vereinfacht. Kopf, Haare und Hände selbst gezeichnet.
+
+Schrift Barlow (barlow-600.woff2, barlow-700.woff2)
+Lizenz: siehe FONT-LIZENZ.txt
