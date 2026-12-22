@@ -1,7 +1,7 @@
 Fremde Inhalte in Gymmie
 
-Körperfigur (koerper-vorne.webp, koerper-hinten.webp und die Muskelflächen in koerper.js)
+Körperfigur (Muskelflächen und Umriss in koerper.js)
 BodyParts3D, © The Database Center for Life Science licensed under CC Attribution 4.0 International
 Quelle: https://dbarchive.biosciencedbc.jp/en/bodyparts3d/
 Lizenz: https://creativecommons.org/licenses/by/4.0/
-Geändert für Gymmie: Muskeln ausgewählt, Körperform und Proportionen verändert, gespiegelt, geglättet, Haare ergänzt, beleuchtet und als Bild gerendert.
+Geändert für Gymmie: Muskeln ausgewählt und zusammengefasst, Proportionen verändert, als flache Formen vereinfacht. Kopf, Haare und Hände selbst gezeichnet.

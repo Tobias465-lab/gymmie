@@ -190,8 +190,8 @@ details.meter>summary{display:block;min-height:0;font-weight:400;color:inherit}d
 .pday{align-items:flex-start;background:var(--card);border-radius:16px;padding:12px}.warnt{color:var(--warn)}
 #toast button{white-space:nowrap;flex:none}
 /* Körperansicht: Figur auf dunkler Bühne, in beiden Farbschemas gleich */
-:root{--kf0:#ccd3e6;--r0:#c4743c;--r1:#8593ad;--r2:#f5b81a;--r3:#25b79d;--r4:#3f86ff;--r5:#a45cf5;--r6:#ff4f93}
-.kf{display:block;width:100%;isolation:isolate}.kf .mu{mix-blend-mode:multiply}.kf image{pointer-events:none}.kf [data-a]{cursor:pointer}
+:root{--kf0:#c3cbe0;--r0:#c4743c;--r1:#8593ad;--r2:#f5b81a;--r3:#25b79d;--r4:#3f86ff;--r5:#a45cf5;--r6:#ff4f93}
+.kf{display:block;width:100%}.kf .skin{fill:#f1f3fb}.kf .hair{fill:#8e9ac6}.kf [data-a]{cursor:pointer}
 .kstage,.kcard{background:radial-gradient(circle at 50% 35%,#263258,#121930 75%);color:#f3f5fb;--mute:#a4afc9;border-radius:18px}
 .kstage{position:relative;padding:14px 10px 16px}.kstage .kf{max-height:calc(62vh/var(--z,1));min-height:380px}
 .kcard{display:flex;align-items:center;gap:12px;width:100%;margin-top:10px;padding:14px 16px}.kcard .grow{flex:1;min-width:0}.kcard b{display:block;font:700 22px/1.2 var(--num)}.kcard .kf{width:140px;flex:none}
