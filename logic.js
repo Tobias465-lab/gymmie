@@ -19,8 +19,19 @@
   const MUSCLES = {
     chest: 'Brust', lats: 'Breiter Rücken', upback: 'Oberer Rücken', fdelt: 'Vordere Schulter', sdelt: 'Seitliche Schulter',
     rdelt: 'Hintere Schulter', triceps: 'Trizeps', biceps: 'Bizeps', forearms: 'Unterarme', quads: 'Vorderer Oberschenkel', hams: 'Hinterer Oberschenkel',
-    glutes: 'Gesäß', calves: 'Waden', core: 'Rumpf'
+    glutes: 'Gesäß', adds: 'Innenschenkel', calves: 'Waden', core: 'Rumpf', neck: 'Nacken'
   };
+  /* Sportarten. jump: das Spiel selbst zählt als Sprungbelastung. */
+  const SPORTS = {
+    volleyball: { name: 'Volleyball', did: 'gespielt', jump: true }, fussball: { name: 'Fußball', did: 'gespielt' }, basketball: { name: 'Basketball', did: 'gespielt', jump: true },
+    laufen: { name: 'Laufen', did: 'gelaufen' }, kampf: { name: 'Kampfsport', did: 'trainiert' }
+  };
+  const isSport = k => typeof k === 'string' && Object.hasOwn(SPORTS, k);
+  const gameSport = g => isSport(g.sport) ? g.sport : 'volleyball';
+  /* Übungen, die man ohne Zusatzgewicht beginnt und zuerst über Wiederholungen steigert */
+  const BODY = new Set(['legraise', 'nordic', 'copen']);
+  /* Kleine Hilfsmuskeln, für die das 10-Sätze-Ziel nicht gedacht ist */
+  const HELP = new Set(['adds', 'neck']);
   const WEEK_SETS = 10, WEEK_DAYS = 2;
   const isQuality = g => g === 'power' || g === 'jump';
 
@@ -129,7 +140,7 @@
   };
   const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
   const nf = v => (Math.round(v * 100) / 100).toLocaleString('de-DE');
-  const kgx = (ex, v) => share(ex) ? (v > 0 ? '+' + nf(v) + ' kg' : v < 0 ? '−' + nf(-v) + ' kg Hilfe' : 'nur Körpergewicht') : nf(v) + ' kg';
+  const kgx = (ex, v) => share(ex) ? (v > 0 ? '+' + nf(v) + ' kg' : v < 0 ? '−' + nf(-v) + ' kg Hilfe' : 'nur Körpergewicht') : !v && BODY.has(ex.lib) ? 'ohne Zusatzgewicht' : nf(v) + ' kg';
 
   /* Gewicht aus dem geschätzten 1RM ableiten */
   const fromE1 = (ex, c, e1, bw) => {
@@ -181,6 +192,7 @@
     const strength = ex.goal === 'strength';
     const floor = est && strength ? Math.max(min, rnd(0.8 * est.e1 - own, c.step, 'up')) : -Infinity;
     const maxR = (ext) => maxReps(est.e1, ext + own);
+    if (!est && BODY.has(ex.lib)) { bodyPlan(c, todays, hist, out); return; }
     if (!est) { out.needStart = true; out.ext = 0; out.reps = c.startReps; out.why.push('Noch keine Werte. Nimm ein Gewicht, das du etwa ' + (c.startReps + c.rir) + '-mal schaffst, mach ' + c.startReps + ' Wiederholungen und trag den Satz ein. Danach rechnet Gymmie weiter.'); return; }
 
     if (todays.length) {
@@ -245,6 +257,17 @@
       out.why.push('Zuletzt ' + kgx(ex, W) + ' × ' + list + '. ' + (rirs.every(r => r <= 0) ? 'Alles bis ans Limit: gleiches Gewicht, diesmal 1–2 in Reserve lassen.' : 'Gleiches Gewicht, in allen Sätzen ' + out.reps + ' anpeilen. Ab ' + c.repMax + ' in allen Sätzen mit Reserve wird gesteigert.'));
       if (needTwo && okSession(last) != null) out.why.push('Bestätige das noch einmal, dann wird gesteigert.');
     }
+  }
+
+  /* Ohne Zusatzgewicht gibt es kein 1RM: erst Wiederholungen sammeln, dann die kleinste Stufe Gewicht. */
+  function bodyPlan(c, todays, hist, out) {
+    out.ext = 0; out.reps = c.startReps; out.kind = 'body';
+    const l = todays[todays.length - 1], last = hist[hist.length - 1];
+    if (l) { out.reps = clamp(l.reps, c.repMin, c.repMax); out.why.push('Gleich viele wie im letzten Satz, solange sie sauber bleiben.'); return; }
+    if (!last) { out.why.push('Ohne Zusatzgewicht beginnen. Schaffst du weniger, trag ein, was sauber ging.'); return; }
+    const r = Math.min(...last.sets.map(s => s.reps));
+    if (r >= c.repMax && last.sets.length >= Math.min(2, c.sets)) { out.ext = c.step; out.reps = c.repMin; out.why.push('Letztes Mal alle Sätze mit ' + c.repMax + ' geschafft: ' + nf(c.step) + ' kg dazu oder eine schwerere Variante.'); }
+    else { out.reps = clamp(r + 1, c.repMin, c.repMax); out.why.push('Letztes Mal ' + last.sets.map(s => s.reps).join(', ') + '. Diesmal in allen Sätzen ' + out.reps + ' anpeilen.'); }
   }
 
   function powerPlan(ex, c, own, todays, hist, est, out) {
@@ -316,8 +339,9 @@
     const yest = addDays(today, -1);
     let hit = null;
     if (ex.goal === 'jump') {
-      if ((st.games || []).some(g => g.date === today)) hit = 'Heute Volleyball: das sind genug Sprünge';
-      else if ((st.games || []).some(g => g.date === yest)) hit = 'Gestern Volleyball: Beine erholen lassen';
+      const jumpy = d => (st.games || []).find(g => g.date === d && SPORTS[gameSport(g)].jump), a = jumpy(today), b = jumpy(yest);
+      if (a) hit = 'Heute ' + SPORTS[gameSport(a)].name + ': das sind genug Sprünge';
+      else if (b) hit = 'Gestern ' + SPORTS[gameSport(b)].name + ': Beine erholen lassen';
       else if (contactsOn(st, yest)) hit = 'Gestern gesprungen: morgen wieder';
       else if (p.sets <= 0) hit = 'Sprungmenge für heute erreicht';
     } else {
@@ -325,7 +349,7 @@
       if (s) hit = s.exId === ex.id ? 'Gestern trainiert: morgen wieder' : MUSCLES[by[s.exId].muscles.find(m => ex.muscles.includes(m))] + ' gestern trainiert';
     }
     let met, text;
-    if (ex.goal === 'hyper') {
+    if (ex.goal === 'hyper' && !HELP.has(ex.muscles[0])) {
       const m = ex.muscles[0], n = weekMuscles(st, today)[m].sets;
       met = n >= WEEK_SETS; text = MUSCLES[m] + ': ' + nf(n) + ' von ' + WEEK_SETS + ' Sätzen diese Woche';
     } else { met = days >= WEEK_DAYS; text = days + ' von ' + WEEK_DAYS + ' Einheiten diese Woche'; }
@@ -365,12 +389,15 @@
      damit spätere Änderungen an Plan oder Zielwerten alte Tage nicht umschreiben. */
   const DAYS = ['Montag', 'Dienstag', 'Mittwoch', 'Donnerstag', 'Freitag', 'Samstag', 'Sonntag'];
   const wd = date => (pdate(date).getDay() + 6) % 7;
-  const restDay = () => ({ name: '', goal: null, items: [], vb: false, opt: [], emom: null });
+  const restDay = () => ({ name: '', goal: null, items: [], vb: false, sport: null, opt: [], emom: null });
+  /* Sportarten, die im Plan, bei heute gewählten Trainings oder im alten Volleyball-Haken vorkommen */
+  const sportsOf = st => { const u = new Set([...(st.plan || []).map(d => d.sport), ...Object.values(st.days).map(r => r.one && r.one.sport)].filter(isSport)); if (st.profile.volleyball) u.add('volleyball'); return Object.keys(SPORTS).filter(k => u.has(k)); };
   const isRest = d => !d.items.length && !d.vb;
   const full = ok => !!ok && ok[0] && ok[1] && ok[2];
   const dayPlan = (st, date) => {
-    if (!st.plan) return null;
-    const rec = st.days[date], d = st.plan[rec && rec.swap != null ? rec.swap : wd(date)];
+    const rec = st.days[date], one = rec && rec.one;
+    if (!st.plan && !one) return null;
+    const d = one || st.plan[rec && rec.swap != null ? rec.swap : wd(date)];
     const have = new Set(st.exercises.filter(e => !e.archived).map(e => e.id));
     const items = d.items.filter(i => have.has(i)); return { ...d, items, opt: (d.opt || []).filter(i => items.includes(i)), emom: items.length && d.emom ? d.emom : null };
   };
@@ -440,10 +467,10 @@
     }));
     const once = Object.keys(freq).filter(m => freq[m].size < 2);
     if (once.length) h.push('Maximalkraft nur 1× pro Woche: ' + once.map(m => MUSCLES[m]).join(', ') + '. Empfohlen sind mind. 2×.');
-    const low = [...hyper].filter(m => (vol[m] || 0) < WEEK_SETS);
+    const low = [...hyper].filter(m => !HELP.has(m) && (vol[m] || 0) < WEEK_SETS);
     if (low.length) h.push('Unter 10 Sätzen pro Woche für Muskelaufbau: ' + low.map(m => MUSCLES[m] + ' (' + nf(vol[m]) + ')').join(', ') + '.');
     if (hit.size && !hit.has('quads') && !hit.has('hams')) h.push('Deine Beine kommen im Plan noch nicht vor.');
-    st.plan.forEach((d, i) => { const n = (i + 1) % 7, jump = x => x.items.some(id => by[id] && by[id].goal === 'jump' && !(x.opt || []).includes(id)); if ((d.vb || jump(d)) && jump(st.plan[n])) h.push('Sprungtraining am ' + DAYS[n] + ' folgt direkt auf ' + (d.vb ? 'Volleyball' : 'Sprünge') + '. Ein Tag Abstand ist besser (Faustregel).'); });
+    st.plan.forEach((d, i) => { const n = (i + 1) % 7, jump = x => x.items.some(id => by[id] && by[id].goal === 'jump' && !(x.opt || []).includes(id)); const sj = d.vb && SPORTS[d.sport || 'volleyball'].jump; if ((sj || jump(d)) && jump(st.plan[n])) h.push('Sprungtraining am ' + DAYS[n] + ' folgt direkt auf ' + (sj ? SPORTS[d.sport || 'volleyball'].name : 'Sprünge') + '. Ein Tag Abstand ist besser (Faustregel).'); });
     return h;
   };
 
@@ -537,13 +564,17 @@
       o.sets.push({ id, exId: s.exId, date: s.date, ts: num(s.ts, 0, 1e14) || 0, weight: s.weight, reps: s.reps, rir: num(s.rir, 0, 10), q: [0, 1, 2].includes(s.q) ? s.q : null, height: num(s.height, 1, 400), bw: num(s.bw, 0, 400) || 0, warm: !!s.warm, emom: !!s.emom, goal: typeof s.goal === 'string' && Object.hasOwn(GOALS, s.goal) ? s.goal : o.exercises.find(e => e.id === s.exId).goal });
     }
     const gid = new Set();
-    for (const g of Array.isArray(raw.games) ? raw.games : []) if (g && str(g.id, 60) && !gid.has(g.id) && isDate(g.date)) { gid.add(g.id); o.games.push({ id: str(g.id, 60), date: g.date }); }
-    if (Array.isArray(raw.plan) && raw.plan.length === 7) o.plan = raw.plan.map(d => d && typeof d === 'object' ? {
-      name: str(d.name, 40), goal: typeof d.goal === 'string' && Object.hasOwn(GOALS, d.goal) && d.goal !== 'jump' ? d.goal : null,
-      items: [...new Set(Array.isArray(d.items) ? d.items : [])].filter(i => ids.has(i)), vb: !!d.vb, opt: (Array.isArray(d.opt) ? d.opt : []).filter(i => ids.has(i)), emom: Number.isInteger(d.emom) ? num(d.emom, 1, 20) : null } : restDay());
+    for (const g of Array.isArray(raw.games) ? raw.games : []) if (g && str(g.id, 60) && !gid.has(g.id) && isDate(g.date)) { gid.add(g.id); o.games.push({ id: str(g.id, 60), date: g.date, sport: gameSport(g) }); }
+    const cleanDay = d => {
+      if (!d || typeof d !== 'object') return restDay();
+      const pick = a => [...new Set(Array.isArray(a) ? a : [])].filter(i => ids.has(i));
+      return { name: str(d.name, 40), goal: typeof d.goal === 'string' && Object.hasOwn(GOALS, d.goal) && d.goal !== 'jump' ? d.goal : null, items: pick(d.items), vb: !!d.vb, sport: isSport(d.sport) ? d.sport : d.vb ? 'volleyball' : null, opt: pick(d.opt), emom: Number.isInteger(d.emom) ? num(d.emom, 1, 20) : null };
+    };
+    if (Array.isArray(raw.plan) && raw.plan.length === 7) o.plan = raw.plan.map(cleanDay);
     if (raw.days && typeof raw.days === 'object') for (const k of Object.keys(raw.days)) {
       const d = raw.days[k]; if (!isDate(k) || !d || typeof d !== 'object') { dropped++; continue; }
       o.days[k] = { sleep: num(d.sleep, 0, 24), protein: num(d.protein, 0, 1000), fin: !!d.fin, swap: Number.isInteger(d.swap) ? num(d.swap, 0, 6) : null, ok: Array.isArray(d.ok) && d.ok.length === 3 ? d.ok.map(Boolean) : [false, false, false] };
+      if (d.one && typeof d.one === 'object') o.days[k].one = cleanDay(d.one);
     }
     const t = raw.settings || {};
     o.settings = { theme: ['dark', 'light', 'auto'].includes(t.theme) ? t.theme : 'dark', lastExport: isDate(t.lastExport) ? t.lastExport : null, rankSeen: num(t.rankSeen, 0, 6) || 0, sound: t.sound !== false, sleepGoal: num(t.sleepGoal, 5, 12) || 8, proteinPerKg: num(t.proteinPerKg, 0.8, 3) || 1.6 };
@@ -562,7 +593,7 @@
     return o;
   };
 
-  const L = { DAYS, wd, eff, goalOf, restDay, isRest, full, dayPlan, dayItems, emomItems, emomSets, trainState, proteinGoal, goals, okList, sync, dayStreak, planHints, GOALS, REP_LIMITS, MUSCLES, WEEK_SETS, WEEK_DAYS, RANKS, RP, isQuality, dstr, pdate, addDays, diffDays, weekStart, isDate, factor, maxReps, bwAt, share, setLoad, setE1, setsOf, sessionsOf, estimate, cfg, plan, status, queue, weekMuscles, series, stalled, points, rankOf, streak, exRank, uid, blank, clean, merge, nf, kgx, jumpCap, contactsOn, rnd };
+  const L = { SPORTS, gameSport, sportsOf, DAYS, wd, eff, goalOf, restDay, isRest, full, dayPlan, dayItems, emomItems, emomSets, trainState, proteinGoal, goals, okList, sync, dayStreak, planHints, GOALS, REP_LIMITS, MUSCLES, WEEK_SETS, WEEK_DAYS, RANKS, RP, isQuality, dstr, pdate, addDays, diffDays, weekStart, isDate, factor, maxReps, bwAt, share, setLoad, setE1, setsOf, sessionsOf, estimate, cfg, plan, status, queue, weekMuscles, series, stalled, points, rankOf, streak, exRank, uid, blank, clean, merge, nf, kgx, jumpCap, contactsOn, rnd };
   root.L = L;
   if (typeof module !== 'undefined' && module.exports) module.exports = L;
 })(typeof window !== 'undefined' ? window : globalThis);
