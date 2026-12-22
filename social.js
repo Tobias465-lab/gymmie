@@ -64,7 +64,7 @@
     async function refresh() {
       if (!acc) return;
       try { setMe(await api('me')); await push(); } catch (e) {}
-      if (c.visible()) render();
+      if (c.visible()) render(); else c.nav();
     }
     const changed = () => { if (!acc) return; clearTimeout(timer); timer = setTimeout(() => push().catch(() => {}), 4000); };
     document.addEventListener('visibilitychange', () => { if (!acc) return; if (document.hidden && cam) closeSheet(); if (document.hidden) push().catch(() => {}); else if (!acc.at || Date.now() - acc.at > 60000) refresh(); });
@@ -310,6 +310,20 @@
       try { setMe(await api(op, body)); render(); if (done) done(); push().catch(() => {}); } catch (e) { showErr(e.message); if (op === 'vis' && acc) shareSheet(), toast(e.message); }
       busy = false;
     }
+    /* Haken bei der Freigabe: Wer mehrere schnell hintereinander antippt, verliert keinen. Was während des Speicherns dazukommt, geht danach hinaus. */
+    const waiting = new Map(); let saving = false;
+    async function saveVis(id, k, v) {
+      waiting.set(id, { ...waiting.get(id), [k]: v }); if (saving) return; saving = true;
+      try {
+        while (waiting.size && acc && acc.me) {
+          const [to, change] = waiting.entries().next().value, f = to && friend(to); waiting.delete(to); if (to && !f) continue;
+          const vis = { ...(f ? f.vis : acc.me.vis), ...change }; for (const x in vis) if (vis[x] === null) delete vis[x];
+          setMe(await api(f ? 'friendvis' : 'vis', f ? { id: to, vis } : { vis }));
+        }
+        render(); push().catch(() => {});
+      } catch (e) { waiting.clear(); toast(e.message); if (acc && acc.me && $('#sheet').open) { if ($('[data-svis]')) shareSheet(); else if (id && $('[data-sfv]')) friendSheet(id); } }
+      waiting.clear(); saving = false;
+    }
     const pwForm = (title, id, fields, btn, note) => openSheet(head(title) + `<form id="${id}">${note ? `<p>${note}</p>` : ''}${fields}${err}<button class="btn ${id === 's-del' ? 'bad' : 'pri'}" style="margin-top:14px" type="submit">${btn}</button></form>`);
     async function withBusy(fn) { if (busy) return; busy = true; try { await fn(); } catch (e) { showErr(e.message); } busy = false; }
 
@@ -320,7 +334,7 @@
       if (id === 's-pwf') withBusy(async () => { const n = val('s-pw'); if (n.length < MIN) throw new Error('Das neue Passwort braucht mindestens ' + MIN + ' Zeichen.'); if (n.toLowerCase().includes(acc.name.toLowerCase())) throw new Error('Das Passwort darf deinen Namen nicht enthalten.'); const r = await api('password', { old: await derive(acc.name, val('s-old')), auth: await derive(acc.name, n) }); codeSheet(r.code); toast('Passwort geändert. Der alte Notfallcode gilt nicht mehr.'); });
       if (id === 's-del') withBusy(async () => { await api('delete', { auth: await derive(acc.name, val('s-pw')) }); out(); closeSheet(); render(); toast('Konto gelöscht. Dein Training am Handy bleibt.'); });
     });
-    document.addEventListener('change', e => { const f = e.target.dataset && e.target.dataset.sfv; if (f && acc && acc.me) A.sfv(f + '|' + e.target.value); const k = e.target.dataset && e.target.dataset.svis; if (k && acc && acc.me) act('vis', { vis: { ...acc.me.vis, [k]: e.target.checked } }); });
+    document.addEventListener('change', e => { const f = e.target.dataset && e.target.dataset.sfv; if (f && acc && acc.me) A.sfv(f + '|' + e.target.value); const k = e.target.dataset && e.target.dataset.svis; if (k && acc && acc.me) saveVis('', k, e.target.checked); });
 
     document.addEventListener('change', e => { if (e.target.id === 'fc-in') faceLoad(e.target.files[0]); });
     document.addEventListener('input', e => { if (!pic) return; if (e.target.id === 'fc-z') pic.z = +e.target.value; else if (e.target.id === 'fc-p') pic.p = +e.target.value; else return; faceDraw(); });
@@ -342,7 +356,7 @@
       sremove2: v => act('remove', { id: v }, () => { closeSheet(); toast('Entfernt'); }),
       sblock: v => openSheet(head('Blockieren?') + `<p>Die Person sieht nichts mehr von dir und kann dir keine sichtbaren Anfragen schicken. Sie wird nicht benachrichtigt.</p>${err}<div class="btns" style="margin-top:16px"><button class="btn" data-a="close">Abbrechen</button><button class="btn bad" data-a="sblock2" data-v="${esc(v)}">Blockieren</button></div>`),
       sblock2: v => act('block', { id: v }, () => { closeSheet(); toast('Blockiert'); }),
-      sfv: v => { const [id, k, x] = v.split('|'), f = friend(id); if (!f) return; const vis = { ...f.vis }; if (x === 'null') delete vis[k]; else vis[k] = x === 'true'; const top = $('#sheet').scrollTop; act('friendvis', { id, vis }, () => { friendSheet(id); $('#sheet').scrollTop = top; }); },
+      sfv: v => { const [id, k, x] = v.split('|'); if (friend(id)) saveVis(id, k, x === 'null' ? null : x === 'true'); },
       spw: () => pwForm('Passwort ändern', 's-pwf', field('s-old', 'Bisheriges Passwort', 'password', 'current-password') + field('s-pw', 'Neues Passwort, mindestens ' + MIN + ' Zeichen', 'password', 'new-password'), 'Passwort ändern'),
       sdel: () => pwForm('Konto löschen?', 's-del', field('s-pw', 'Passwort zur Bestätigung', 'password', 'current-password'), 'Konto endgültig löschen', 'Name, Freunde, Fotos und alle freigegebenen Werte werden am Server gelöscht. Das geht nicht rückgängig. Dein Training auf diesem Gerät bleibt.'),
       sout: async () => { try { await api('logout'); } catch (e) {} out(); closeSheet(); render(); toast('Abgemeldet'); }
