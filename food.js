@@ -48,20 +48,48 @@
     /* ---------- Tag ---------- */
     function daySheet() {
       slot = null; run++;
-      const list = eaten(), v = rec().protein || 0, g = app.goal(gdate()), t = total(list), veg = Math.round(t.v / PORTION * 2) / 2, pos = sheet.open && $('#food') ? sheet.scrollTop : 0;
+      const kg = app.state().settings.kcalGoal, list = eaten(), v = rec().protein || 0, g = app.goal(gdate()), t = total(list), veg = Math.round(t.v / PORTION * 2) / 2, pos = sheet.open && $('#food') ? sheet.scrollTop : 0;
       const tile = (val, of, name, frac) => `<div><b>${val}</b><span>${of}</span><span class="nm">${name}</span>${frac == null ? '' : `<span class="bar"><i style="width:${Math.min(100, frac * 100)}%"></i></span>`}</div>`;
       const en = t.p * 4 + t.c * 4 + t.f * 9, line = (n, val, unit, k, share) => `<tr><td>${n}${t.miss[k] ? ' *' : ''}</td><td>${nf(val)} ${unit}${share && en && !t.miss.c && !t.miss.f ? ` <span class="mute">(${Math.round(share / en * 100)} %)</span>` : ''}</td></tr>`;
       const quick = `<p class="small mute">Zählt sofort zum Tagesziel, auch ohne Mahlzeit.</p><div class="chips eq" style="margin-top:10px">${[10, 20, 30, 40].map(n => `<button data-a="padd" data-v="${n}">+${n}&nbsp;g</button>`).join('')}</div>
         <div class="btns" style="margin-top:10px"><button class="btn" data-a="padd" data-v="-10" ${v <= t.p ? 'disabled' : ''}>10 g weniger</button><button class="btn" data-a="pfull" ${v >= g ? 'disabled' : ''}>Ziel erreicht</button></div>`;
       openSheet(head('Essen') + dayToggle() + `<div id="food" class="card eat"><p class="big">${nf(v)} <small>von ${g} g Protein</small></p><div class="bar"><i style="width:${Math.min(100, v / g * 100)}%"></i></div>
-          <div class="tiles">${tile(nf(veg), 'von ' + VEG + ' Portionen', 'Obst, Gemüse', veg / VEG)}${tile(nf(Math.round(t.b)), 'von ' + FIBER + ' g', 'Ballaststoffe', t.b / FIBER)}${tile(nf(Math.round(t.k)), 'kcal', 'Energie', null)}</div></div>
+          <div class="tiles">${tile(nf(veg), 'von ' + VEG + ' Portionen', 'Obst, Gemüse', veg / VEG)}${tile(nf(Math.round(t.b)), 'von ' + FIBER + ' g', 'Ballaststoffe', t.b / FIBER)}${tile(nf(Math.round(t.k)), kg ? 'von ' + nf(kg) + ' kcal' : 'kcal', '<button class="txt" data-a="kcal">' + (kg ? 'Kalorien ✎' : 'Ziel setzen') + '</button>', kg ? t.k / kg : null)}</div></div>
         <p class="tipp">${tip(list, v, g)}</p>
         ${menu(Object.entries(SLOT).map(([k, n]) => { const l = list.filter(f => slotOf(f) === k); return row('fmeal', k, n, l.length ? nf(total(l).p) + ' g Protein' : 'Eintragen', false, l.map(f => f.name).join(' · ')); }))}
-        <div style="margin-top:12px">${list.length ? fold('f-det', 'Genaue Werte', '', `<table>${line('Energie', t.k, 'kcal', 'k')}${line('Protein', t.p, 'g', 'p', t.p * 4)}${line('Kohlenhydrate', t.c, 'g', 'c', t.c * 4)}${line('Fett', t.f, 'g', 'f', t.f * 9)}${line('Ballaststoffe', t.b, 'g', 'b')}${line('Obst und Gemüse', t.v, 'g', 'v')}</table><p class="small mute" style="margin-top:8px">${KEYS.some(k => k !== 'v' && t.miss[k]) ? '* Bei manchen Einträgen fehlt dieser Wert, in Wirklichkeit ist es also mehr. ' : ''}${t.miss.c || t.miss.f ? '' : 'Prozent zeigen den Anteil an der Energie aus Protein, Kohlenhydraten und Fett. '}Gymmie gibt dir kein Kalorienziel: Wer trainiert, braucht genug Energie.</p>`) : ''}</div>
+        <div style="margin-top:12px">${list.length ? fold('f-det', 'Genaue Werte', '', `<table>${line('Energie', t.k, 'kcal', 'k')}${line('Protein', t.p, 'g', 'p', t.p * 4)}${line('Kohlenhydrate', t.c, 'g', 'c', t.c * 4)}${line('Fett', t.f, 'g', 'f', t.f * 9)}${line('Ballaststoffe', t.b, 'g', 'b')}${line('Obst und Gemüse', t.v, 'g', 'v')}</table><p class="small mute" style="margin-top:8px">${KEYS.some(k => k !== 'v' && t.miss[k]) ? '* Bei manchen Einträgen fehlt dieser Wert, in Wirklichkeit ist es also mehr. ' : ''}${t.miss.c || t.miss.f ? '' : 'Prozent zeigen den Anteil an der Energie aus Protein, Kohlenhydraten und Fett. '}Kalorien sind die Menge mal dem Wert je 100 g, alles zusammengezählt.</p>`) : ''}</div>
         <div style="margin-top:10px"><details class="fold" data-fold="f-quick" ${v > t.p || !list.length ? 'open' : ''}><summary><span class="grow">Nur Protein eintragen</span></summary><div class="in_">${quick}</div></details></div>
         <button class="btn pri" style="margin-top:14px" data-a="close">Fertig</button>`);
       sheet.scrollTop = pos;
     }
+
+    /* ---------- Kalorienziel, freiwillig ---------- */
+    let fromProfile = false, est = null;
+    function kcalSheet() {
+      run++; est = null; const g = app.state().settings.kcalGoal, opt = l => l.map(([v, n]) => `<option value="${v}">${n}</option>`).join('');
+      openSheet(head('Kalorienziel', ['kback']) + `<p class="mute">Freiwillig. Es zählt nicht für deine Tagesziele und die Serie.</p>
+        <label class="f"><span>Dein Ziel in kcal am Tag</span><input id="kc-g" inputmode="numeric" autocomplete="off" placeholder="zum Beispiel 2.600" value="${g ? nf(g) : ''}"></label><p class="err" id="kc-err" role="alert" hidden></p>
+        <button class="btn pri" style="margin-top:14px" data-a="ksave">Speichern</button>${g ? '<button class="btn" style="margin-top:10px" data-a="koff">Ziel ausschalten</button>' : ''}
+        <details class="fold" style="margin-top:14px" ${g ? '' : 'open'}><summary><span class="grow">Vorschlag ausrechnen</span></summary><div class="in_">
+          <div class="two"><label class="f" style="margin-top:4px"><span>Alter</span><input id="kc-a" inputmode="numeric" autocomplete="off" maxlength="3"></label><label class="f" style="margin-top:4px"><span>Geschlecht</span><select id="kc-s">${opt([['', 'Keine Angabe'], ['m', 'Männlich'], ['w', 'Weiblich']])}</select></label></div>
+          <label class="f"><span>Dein Alltag ohne Sport</span><select id="kc-p">${opt([[1.4, 'Fast nur sitzen'], [1.6, 'Viel sitzen, etwas gehen'], [1.8, 'Meist gehen oder stehen'], [2, 'Schwere körperliche Arbeit']])}</select></label>
+          <label class="f"><span>Sporttage pro Woche</span><input id="kc-d" inputmode="numeric" autocomplete="off" maxlength="1" value="${app.days()}"></label>
+          <div id="kc-out" aria-live="polite"></div></div></details>`);
+      $('#kc-p').value = '1.6'; estimate();
+    }
+    function estimate() {
+      const o = $('#kc-out'); if (!o) return; const age = parse($('#kc-a').value), days = parse($('#kc-d').value), kg = app.kg(gdate());
+      est = Number.isInteger(age) && days >= 0 && days <= 7 ? app.energy({ age, sex: $('#kc-s').value, pal: Number($('#kc-p').value), days, kg }) : null;
+      o.innerHTML = est ? `<p style="margin-top:14px">Etwa <b>${nf(est.need)} kcal</b> am Tag${age < 19 ? '' : ', um dein Gewicht zu halten'}.</p><button class="btn" style="margin-top:10px" data-a="kuse">Als Ziel übernehmen</button><p class="small mute" style="margin-top:10px">Grobe Schätzung nach der DGE${age < 19 ? ' für dein Alter. Im Wachstum brauchst du genug Energie' : ' mit ' + nf(kg) + ' kg Körpergewicht. Größe und Muskeln fehlen darin'}. Dein echter Bedarf kann um einige Hundert kcal anders sein. Diese Angaben werden nicht gespeichert.</p>`
+        : `<p class="small mute" style="margin-top:12px">${age < 10 ? 'Für Kinder unter 10 Jahren gibt es hier keinen Vorschlag.' : 'Trag dein Alter ein, dann siehst du einen Vorschlag.'}</p>`;
+    }
+    function kcalSave() {
+      const g = parse($('#kc-g').value.trim().replace(/\.(?=\d{3}$)/, '')), min = est ? est.min : app.KCAL[0], bad = (t, calm) => { const e = $('#kc-err'); e.textContent = t; e.hidden = false; e.style.color = calm ? 'var(--ink)' : ''; };
+      if (!Number.isInteger(g) || g > app.KCAL[1]) return bad('Trag eine ganze Zahl bis ' + nf(app.KCAL[1]) + ' ein.');
+      if (g < min) return bad('Das ist sehr wenig für einen ganzen Tag. Gymmie nimmt Ziele ab ' + nf(min) + ' kcal. Willst du weniger essen, besprich das bitte mit einer Ärztin, einem Arzt oder einer Diätologin.', true);
+      app.state().settings.kcalGoal = g; save(); kcalBack();
+    }
+    const kcalBack = () => { run++; fromProfile ? app.profile() : protSheet(); };
 
     /* ---------- Eine Mahlzeit ---------- */
     let recent = [];
@@ -208,8 +236,9 @@
       } catch (e) { off(); say(e.name === 'NotAllowedError' ? 'Gymmie darf die Kamera nicht benutzen. Erlaub sie in den Einstellungen deines Handys oder Browsers.' : 'Die Kamera ist gerade nicht verfügbar. Du kannst die Nummer eintippen.'); }
     }
     document.addEventListener('submit', e => { if (e.target.id === 'fs-form') { e.preventDefault(); search(); } });
-    document.addEventListener('input', e => { if (e.target.id === 'fs-q') { q = e.target.value; run++; busy = false; hits = null; msg = ''; results(); } if (e.target.id === 'fp-g') show(); });
+    document.addEventListener('input', e => { if (e.target.id === 'fs-q') { q = e.target.value; run++; busy = false; hits = null; msg = ''; results(); } if (e.target.id === 'fp-g') show(); if (/^kc-[aspd]$/.test(e.target.id)) estimate(); });
     return { day: daySheet, actions: {
+      kcal: v => { fromProfile = v === 'profil'; kcalSheet(); }, kback: () => kcalBack(), ksave: kcalSave, koff: () => { app.state().settings.kcalGoal = null; save(); kcalBack(); }, kuse: () => { if (est) { $('#kc-g').value = nf(est.need); $('#kc-err').hidden = true; sheet.scrollTop = 0; } },
       fday: () => protSheet(), fmeal: v => { slot = v; mealSheet(); }, fback: back, fnew: () => foodSheet(), fsave: saveFood,
       fadd: v => { const f = app.state().foods.find(x => x.id === v); if (f) eat(f); }, frec: v => { if (recent[+v]) eat(recent[+v]); }, fedit: v => { const f = app.state().foods.find(x => x.id === v); if (f) foodSheet(f); },
       fdel: v => { setDay(gdate(), r => { const f = (r.food || [])[+v]; if (!f) return; r.food = r.food.filter((_, i) => i !== +v); r.protein = Math.max(0, r1((r.protein || 0) - f.p)); }); if (!sheet.querySelector('.party')) back(); },

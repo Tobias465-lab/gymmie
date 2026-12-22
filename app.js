@@ -555,17 +555,17 @@
   }
   const LOOK = { dark: 'Dunkel', light: 'Hell', auto: 'Wie am Handy' };
   const vProfil = () => { const p = st.profile, g = st.settings; return `<div class="head"><h1>Profil</h1></div>${menu([
-      row('psub', 'body', 'Körperdaten', nf(L.bwAt(st, today())) + ' kg'), row('psub', 'goals', 'Tagesziele', nf(g.sleepGoal) + ' h, ' + L.proteinGoal(st, today()) + ' g')])}<div class="gap"></div>${menu([
+      row('psub', 'body', 'Körperdaten', nf(L.bwAt(st, today())) + ' kg'), row('psub', 'goals', 'Tagesziele', nf(g.sleepGoal) + ' h, ' + L.proteinGoal(st, today()) + ' g' + (g.kcalGoal ? ', ' + nf(g.kcalGoal) + ' kcal' : ''))])}<div class="gap"></div>${menu([
       row('psub', 'data', 'Daten sichern', g.lastExport ? dlong(g.lastExport) : 'Noch keine Sicherung'), row('psub', 'look', 'Einstellungen')])}<div class="gap"></div>${menu([
       row('tab', 'wissen', 'Wissen und Quellen'), row('psub', 'install', 'App installieren')])}`; };
   const AGE = a => a == null ? 'Keine Angabe' : a < 1 ? 'Unter 1 Jahr' : a < 2 ? '1 bis 2 Jahre' : 'Über 2 Jahre';
   const sportPick = on => `<div class="chips" id="sp-list">${Object.keys(SPORTS).map(k => `<label><input type="checkbox" name="sp" value="${k}" ${on.includes(k) ? 'checked' : ''}>${spName(k)}</label>`).join('')}</div>`;
   const readSports = () => [...document.querySelectorAll('[name=sp]:checked')].map(x => x.value);
   // Erst nur anzeigen, ändern erst nach „Bearbeiten“
-  const show = (t, k, list) => openSheet(head(t) + `<div class="menu">${list.map(([n, x]) => `<div class="mrow"><span class="grow">${esc(n)}</span><b>${esc(x)}</b></div>`).join('')}</div><button class="btn" style="margin-top:14px" data-a="pedit" data-v="${k}">Bearbeiten</button>`);
+  const show = (t, k, list, more = '') => openSheet(head(t) + `<div class="menu">${list.map(([n, x]) => `<div class="mrow"><span class="grow">${esc(n)}</span><b>${esc(x)}</b></div>`).join('')}</div><button class="btn" style="margin-top:14px" data-a="pedit" data-v="${k}">${more ? 'Schlaf und Protein bearbeiten' : 'Bearbeiten'}</button>${more}`);
   const profView = v => { const p = st.profile, g = st.settings;
     if (v === 'body') return show('Körperdaten', v, [['Körpergewicht', nf(L.bwAt(st, today())) + ' kg'], ['Größe', p.height ? nf(p.height) + ' cm' : 'Keine Angabe'], ['Trainiert seit', AGE(p.trainingAge)], ...(p.reach ? [['Reichhöhe im Stand', nf(p.reach) + ' cm']] : [])]);
-    if (v === 'goals') return show('Tagesziele', v, [['Schlaf', nf(g.sleepGoal) + ' Stunden'], ['Protein', L.proteinGoal(st, today()) + ' g am Tag']]);
+    if (v === 'goals') return show('Tagesziele', v, [['Schlaf', nf(g.sleepGoal) + ' Stunden'], ['Protein', L.proteinGoal(st, today()) + ' g am Tag'], ['Kalorien', g.kcalGoal ? nf(g.kcalGoal) + ' kcal am Tag' : 'Kein Ziel']], '<button class="btn" style="margin-top:10px" data-a="kcal" data-v="profil">Kalorienziel einstellen</button>');
     if (v === 'look') return show('Einstellungen', v, [['Sportarten', mine().map(spName).join(', ') || 'Keine'], ['Aussehen', LOOK[g.theme]], ['Ton nach der Pause', g.sound ? 'An' : 'Aus']]);
     profSheet(v); };
   const profSheet = v => { const S = {
@@ -765,7 +765,7 @@
   document.addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.matches('input') && !e.target.form) e.target.blur(); });
 
   if (TABS.freunde) { social = Social.create({ $, esc, nf, head, openSheet, closeSheet, toast, rankImg, today, dlong, weekCard, menu, row, fold, photo: (d, on) => setDay(d, r => { if (on) r.foto = true; else delete r.foto; }), state: () => st, render: () => render(), visible: () => ui.tab === 'freunde' && !sheet.open || !!social.news() }); Object.assign(A, social.actions); }
-  food = Food.create({ $, esc, nf, head, row, menu, fold, openSheet, closeSheet, toast, parse, r1, sheet, dayToggle, gdate, setDay, protSheet, basics: D.FOODS, uid: L.uid, save, state: () => st, past: () => ui.gd > 0, goal: d => L.proteinGoal(st, d), kg: d => L.bwAt(st, d) });
+  food = Food.create({ $, esc, nf, head, row, menu, fold, openSheet, closeSheet, toast, parse, r1, sheet, dayToggle, gdate, setDay, protSheet, basics: D.FOODS, uid: L.uid, save, state: () => st, energy: L.energy, KCAL: L.KCAL, days: () => st.plan ? st.plan.filter(d => d.items.length || d.vb).length : 0, profile: () => { render(); profView('goals'); }, goal: d => L.proteinGoal(st, d), kg: d => L.bwAt(st, d) });
   Object.assign(A, food.actions);
   theme(); render();
   if (broken) toast('Dieser Browser erlaubt kein Speichern. Öffne Gymmie nicht im privaten Modus.');
