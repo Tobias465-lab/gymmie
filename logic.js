@@ -319,15 +319,21 @@
   const countsAsHard = s => !s.warm && s.rir != null && s.rir <= 3;
   const weekMuscles = (st, today) => {
     const a = weekStart(today), b = addDays(a, 6), out = {};
-    for (const m in MUSCLES) out[m] = { sets: 0, direct: 0 };
+    for (const m in MUSCLES) out[m] = { sets: 0, direct: 0, from: {} };
     const ex = Object.fromEntries(st.exercises.map(e => [e.id, e]));
     for (const s of st.sets) {
       const e = ex[s.exId];
       if (!e || s.date < a || s.date > b || !countsAsHard(s)) continue;
-      e.muscles.forEach(m => { if (out[m]) { out[m].sets++; out[m].direct++; } });
-      (e.secondary || []).forEach(m => { if (out[m]) out[m].sets += 0.5; });
+      const add = (m, x) => { if (!out[m]) return; const f = out[m].from[e.id] || (out[m].from[e.id] = { n: 0, x }); f.n++; out[m].sets += x; if (x === 1) out[m].direct++; };
+      e.muscles.forEach(m => add(m, 1)); (e.secondary || []).forEach(m => add(m, 0.5));
     }
     return out;
+  };
+  /* Arbeitssätze dieser Woche pro Übung, meiste zuerst. Aufwärmsätze zählen nicht. */
+  const weekSets = (st, today) => {
+    const a = weekStart(today), b = addDays(a, 6), n = {};
+    for (const s of st.sets) if (!s.warm && s.date >= a && s.date <= b) n[s.exId] = (n[s.exId] || 0) + 1;
+    return st.exercises.filter(e => n[e.id]).map(ex => ({ ex, n: n[ex.id] })).sort((x, y) => y.n - x.n);
   };
   const weekDays = (st, ex, today) => { const a = weekStart(today), b = addDays(a, 6); return new Set(setsOf(st, ex.id).filter(s => goalOf(ex, s) === ex.goal && s.date >= a && s.date <= b).map(s => s.date)).size; };
 
@@ -391,7 +397,19 @@
   const wd = date => (pdate(date).getDay() + 6) % 7;
   const restDay = () => ({ name: '', goal: null, items: [], vb: false, sport: null, opt: [], emom: null });
   /* Sportarten, die im Plan, bei heute gewählten Trainings oder im alten Volleyball-Haken vorkommen */
-  const sportsOf = st => { const u = new Set([...(st.plan || []).map(d => d.sport), ...Object.values(st.days).map(r => r.one && r.one.sport)].filter(isSport)); if (st.profile.volleyball) u.add('volleyball'); return Object.keys(SPORTS).filter(k => u.has(k)); };
+  /* Sportarten, die im Stand vorkommen, und die Auswahl aus den Einstellungen (null: noch nicht gefragt). */
+  const sportsUsed = st => { const u = new Set([...(st.plan || []).map(d => d.sport), ...Object.values(st.days).map(r => r.one && r.one.sport), ...st.games.map(gameSport)].filter(isSport)); if (st.profile.volleyball) u.add('volleyball'); return Object.keys(SPORTS).filter(k => u.has(k)); };
+  const sportsOf = st => st.settings.sports || sportsUsed(st);
+  /* Auswahl ändern: abgewählte Sportarten verschwinden aus dem Plan, Übungen, Sätze und Einträge bleiben. */
+  const setSports = (st, list) => {
+    const keep = Object.keys(SPORTS).filter(k => list.includes(k));
+    st.settings.sports = keep; if (!keep.includes('volleyball')) st.profile.volleyball = false;
+    [...(st.plan || []), ...Object.values(st.days).map(r => r.one).filter(Boolean)].forEach(d => {
+      const k = d.sport || (d.vb ? 'volleyball' : null); if (!k || keep.includes(k)) return;
+      const n = SPORTS[k].name; d.name = d.name === n ? '' : d.name.endsWith(' ' + n) ? d.name.slice(0, -n.length - 1) : d.name; d.sport = null; d.vb = false;
+    });
+    return st;
+  };
   const isRest = d => !d.items.length && !d.vb;
   const full = ok => !!ok && ok[0] && ok[1] && ok[2];
   const dayPlan = (st, date) => {
@@ -571,7 +589,7 @@
 
   /* ---------- Daten prüfen (Laden und Import) ---------- */
   const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 9);
-  const blank = () => ({ app: 'gymmie', version: 3, profile: { height: null, trainingAge: null, reach: null, volleyball: false, weights: [] }, exercises: [], sets: [], games: [], plan: null, days: {}, weekGoal: {}, settings: { from: null, base: 0, theme: 'dark', lastExport: null, rankSeen: 0, sound: true, sleepGoal: 8, proteinPerKg: 1.6 } });
+  const blank = () => ({ app: 'gymmie', version: 3, profile: { height: null, trainingAge: null, reach: null, volleyball: false, weights: [] }, exercises: [], sets: [], games: [], plan: null, days: {}, weekGoal: {}, settings: { sports: null, from: null, base: 0, theme: 'dark', lastExport: null, rankSeen: 0, sound: true, sleepGoal: 8, proteinPerKg: 1.6 } });
   const num = (v, a, b) => typeof v === 'number' && isFinite(v) && v >= a && v <= b ? v : null;
   const str = (v, n) => typeof v === 'string' ? v.slice(0, n) : '';
   const clean = raw => {
@@ -622,7 +640,7 @@
     const isWeek = d => isDate(d) && weekStart(d) === d, wg = raw.weekGoal;
     if (wg && typeof wg === 'object') for (const k of Object.keys(wg)) if (isWeek(k) && Number.isInteger(wg[k]) && num(wg[k], 3, 5)) o.weekGoal[k] = wg[k];
     const t = raw.settings || {};
-    o.settings = { from: isWeek(t.from) ? t.from : null, base: isWeek(t.from) ? num(t.base, 0, 1e7) || 0 : 0, theme: ['dark', 'light', 'auto'].includes(t.theme) ? t.theme : 'dark', lastExport: isDate(t.lastExport) ? t.lastExport : null, rankSeen: num(t.rankSeen, 0, 6) || 0, sound: t.sound !== false, sleepGoal: num(t.sleepGoal, 5, 12) || 8, proteinPerKg: num(t.proteinPerKg, 0.8, 3) || 1.6 };
+    o.settings = { sports: Array.isArray(t.sports) ? Object.keys(SPORTS).filter(k => t.sports.includes(k)) : sportsUsed(o), from: isWeek(t.from) ? t.from : null, base: isWeek(t.from) ? num(t.base, 0, 1e7) || 0 : 0, theme: ['dark', 'light', 'auto'].includes(t.theme) ? t.theme : 'dark', lastExport: isDate(t.lastExport) ? t.lastExport : null, rankSeen: num(t.rankSeen, 0, 6) || 0, sound: t.sound !== false, sleepGoal: num(t.sleepGoal, 5, 12) || 8, proteinPerKg: num(t.proteinPerKg, 0.8, 3) || 1.6 };
     return { state: o, dropped };
   };
   /* Zusammenführen: Vorhandenes bleibt, Neues kommt dazu. */
@@ -633,6 +651,7 @@
     const d = new Set(o.profile.weights.map(w => w.date));
     b.profile.weights.forEach(w => { if (!d.has(w.date)) o.profile.weights.push(w); });
     if (!o.plan) o.plan = b.plan;
+    if (o.settings.sports || b.settings.sports) o.settings.sports = Object.keys(SPORTS).filter(k => (a.settings.sports || []).includes(k) || (b.settings.sports || []).includes(k));
     for (const k in b.days) if (!o.days[k]) o.days[k] = b.days[k];
     o.weekGoal = { ...b.weekGoal, ...o.weekGoal };
     // Sockel der alten Punkte: der frühere Umstieg gilt, bei gleichem der höhere.
@@ -642,7 +661,7 @@
     return o;
   };
 
-  const L = { SPORTS, gameSport, sportsOf, DAYS, wd, eff, goalOf, restDay, isRest, full, dayPlan, dayItems, emomItems, emomSets, trainState, proteinGoal, goals, okList, sync, dayStreak, planHints, GOALS, REP_LIMITS, MUSCLES, WEEK_SETS, WEEK_DAYS, RANKS, RP, isQuality, dstr, pdate, addDays, diffDays, weekStart, isDate, factor, maxReps, bwAt, share, setLoad, setE1, setsOf, sessionsOf, estimate, cfg, plan, status, queue, weekMuscles, series, stalled, points, WP, weekScore, trained, settle, rankOf, streak, exRank, uid, blank, clean, merge, nf, kgx, jumpCap, contactsOn, rnd };
+  const L = { SPORTS, gameSport, sportsOf, setSports, DAYS, wd, eff, goalOf, restDay, isRest, full, dayPlan, dayItems, emomItems, emomSets, trainState, proteinGoal, goals, okList, sync, dayStreak, planHints, GOALS, REP_LIMITS, MUSCLES, WEEK_SETS, WEEK_DAYS, RANKS, RP, isQuality, dstr, pdate, addDays, diffDays, weekStart, isDate, factor, maxReps, bwAt, share, setLoad, setE1, setsOf, sessionsOf, estimate, cfg, plan, status, queue, weekMuscles, weekSets, series, stalled, points, WP, weekScore, trained, settle, rankOf, streak, exRank, uid, blank, clean, merge, nf, kgx, jumpCap, contactsOn, rnd };
   root.L = L;
   if (typeof module !== 'undefined' && module.exports) module.exports = L;
 })(typeof window !== 'undefined' ? window : globalThis);

@@ -37,9 +37,11 @@
     { lib: 'wrist', name: 'Unterarm am Kabel', goal: 'hyper', muscles: ['forearms'], secondary: [], bwPct: 0, step: 1.25, why: 'Unterarme direkt.' },
     { lib: 'hack', name: 'Hacksquat', goal: 'strength', muscles: ['quads'], secondary: ['glutes'], bwPct: 0, step: 5, why: 'Schwere Beinarbeit mit geführter Bewegung. Nur die Scheiben eintragen, immer gleich.' },
     { lib: 'hangclean', name: 'Hang Clean', goal: 'power', muscles: ['glutes', 'hams'], secondary: ['quads', 'upback'], bwPct: 0, step: 2.5, vb: true, why: 'Schnellkraft aus Hüfte und Beinen. Beim Lernen leicht bleiben und die Technik ansehen lassen.' },
-    { lib: 'plyo', name: 'Plyos (freie Wahl)', goal: 'jump', muscles: ['quads', 'glutes'], secondary: ['calves'], bwPct: 0, step: 2.5, why: 'Sprünge deiner Wahl. Am besten vor den schweren Übungen.' },
+    { lib: 'plyo', name: 'Sprünge (freie Wahl)', goal: 'jump', muscles: ['quads', 'glutes'], secondary: ['calves'], bwPct: 0, step: 2.5, why: 'Sprünge deiner Wahl. Am besten vor den schweren Übungen.' },
     { lib: 'jumpsquat', name: 'Kniebeugensprung mit Gewicht', goal: 'power', muscles: ['quads', 'glutes'], secondary: ['calves'], bwPct: 0, step: 2.5, why: 'Leichtes Gewicht, maximal schnell. Startwert: dein schwerer Kniebeugensatz.' },
     { lib: 'pushpress', name: 'Schwungdrücken', goal: 'power', muscles: ['fdelt'], secondary: ['triceps', 'quads'], bwPct: 0, step: 2.5, why: 'Kraft aus den Beinen schnell nach oben bringen.' },
+    { lib: 'legpress', name: 'Beinpresse', goal: 'hyper', muscles: ['quads', 'glutes'], secondary: [], bwPct: 0, step: 5, why: 'Geführte Beinübung, leicht zu lernen.' },
+    { lib: 'chestpress', name: 'Brustpresse (Maschine)', goal: 'hyper', muscles: ['chest'], secondary: ['triceps', 'fdelt'], bwPct: 0, step: 2.5, why: 'Drücken mit geführter Bewegung, leicht zu lernen.' },
     { lib: 'incline', name: 'Schrägbankdrücken (Kurzhanteln)', goal: 'hyper', muscles: ['chest'], secondary: ['fdelt', 'triceps'], bwPct: 0, step: 2, why: 'Drücken schräg nach oben. Gewicht einer Hantel eintragen.' },
     { lib: 'landmine', name: 'Landmine Press einarmig', goal: 'hyper', muscles: ['fdelt'], secondary: ['chest', 'triceps', 'core'], bwPct: 0, step: 1.25, why: 'Schräg nach oben drücken, das Schulterblatt darf mitgehen. Nur die Scheiben eintragen, Wiederholungen pro Arm.' },
     { lib: 'ytw', name: 'Y-T-W auf der Schrägbank', goal: 'endurance', muscles: ['rdelt'], secondary: ['upback'], bwPct: 0, step: 0.5, sets: 2, why: 'Hintere Schulter und Schulterblatt. Ganz leichte Hanteln, langsam.' },
@@ -60,11 +62,11 @@
 
   /* Vorlagen für einen Trainingstag: passende Hauptmuskeln oder Sprungübungen */
   const TPL = [
-    { k: 'push', name: 'Push', m: ['chest', 'fdelt', 'sdelt', 'triceps'], lib: ['dip', 'ohp', 'latraise', 'triext'] },
-    { k: 'pull', name: 'Pull', m: ['lats', 'upback', 'rdelt', 'biceps', 'forearms'], lib: ['pullup', 'row', 'facepull', 'curl'] },
-    { k: 'beine', name: 'Beine', m: ['quads', 'hams', 'glutes', 'calves'], lib: ['squat', 'rdl', 'calf'] },
-    { k: 'ober', name: 'Oberkörper', m: ['chest', 'fdelt', 'sdelt', 'triceps', 'lats', 'upback', 'rdelt', 'biceps'], lib: ['dip', 'pullup', 'row', 'ohp'] },
-    { k: 'ganz', name: 'Ganzkörper', m: null, lib: ['squat', 'dip', 'pullup', 'rdl'] },
+    { k: 'push', name: 'Push', m: ['chest', 'fdelt', 'sdelt', 'triceps'], lib: ['bench', 'chestpress', 'ohp', 'latraise', 'triext', 'dip'] },
+    { k: 'pull', name: 'Pull', m: ['lats', 'upback', 'rdelt', 'biceps', 'forearms'], lib: ['pulldown', 'row', 'facepull', 'curl', 'pullup'] },
+    { k: 'beine', name: 'Beine', m: ['quads', 'hams', 'glutes', 'calves'], lib: ['legpress', 'squat', 'rdl', 'legcurl', 'calf'] },
+    { k: 'ober', name: 'Oberkörper', m: ['chest', 'fdelt', 'sdelt', 'triceps', 'lats', 'upback', 'rdelt', 'biceps'], lib: ['bench', 'chestpress', 'pulldown', 'row', 'ohp', 'latraise'] },
+    { k: 'ganz', name: 'Ganzkörper', m: null, lib: ['legpress', 'squat', 'chestpress', 'bench', 'pulldown', 'row', 'legcurl'] },
     { k: 'sprung', name: 'Sprungkraft', jump: true, lib: ['cmj', 'approach', 'block'] }
   ];
 
@@ -108,17 +110,6 @@
       sprung: { lib: ['cmj', 'broad', 'mbrot', 'mbchest'], why: 'Explosive Kraft aus den Beinen bis in die Arme.' } } }
   };
 
-  /* Fertige Wochen. Ziel null: jede Übung behält ihr eigenes Ziel. Montag = 0 */
-  const legs = { name: 'Beine', goal: null, lib: ['plyo', 'hangclean', 'hack', 'legcurl', 'calf'], opt: ['plyo'] };
-  const WEEKS = [
-    { k: 'ppl', name: 'Push, Pull, Beine und EMOM', d: 'So Push, Mo Pull, Di und Sa Beine, Do Oberkörper als EMOM. Mi und Fr frei, zum Beispiel für deine Sportart', days: {
-      0: { name: 'Pull', goal: null, lib: ['pullup', 'widerow', 'preacher', 'hammer', 'revcurl', 'wrist'] },
-      1: legs,
-      3: { name: 'Oberkörper EMOM', goal: null, lib: ['dip', 'pullup', 'kbshoulder'], emom: 5 },
-      4: { vb: true }, // nur für alte Profile mit Volleyball-Haken
-      5: legs,
-      6: { name: 'Push', goal: null, lib: ['dip', 'butterfly', 'tri1', 'latraise', 'kbshoulder'], opt: ['kbshoulder'] } } }
-  ];
 
   const EV = { study: 'Studienlage', mixed: 'Teils belegt', rule: 'Faustregel' };
   const RULES = [
@@ -218,6 +209,6 @@
     watson: { a: 'Watson NF, Badr MS, Belenky G et al.', y: 2015, t: 'Recommended Amount of Sleep for a Healthy Adult: A Joint Consensus Statement of the American Academy of Sleep Medicine and Sleep Research Society', j: 'Sleep 38(6):843–844', u: 'https://doi.org/10.5665/sleep.4716', r: 'Volltext' },
     walsh: { a: 'Walsh NP et al.', y: 2021, t: 'Sleep and the athlete: narrative review and 2021 expert consensus recommendations', j: 'Br J Sports Med', u: 'https://bjsm.bmj.com/node/121079', r: 'Volltext in Auszügen' }
   };
-  root.D = { LIB, SPORTS, TPL, WEEKS, RULES, SOURCES, EV, CHECKED: '22.12.2026' };
+  root.D = { LIB, SPORTS, TPL, RULES, SOURCES, EV, CHECKED: '22.12.2026' };
   if (typeof module !== 'undefined' && module.exports) module.exports = root.D;
 })(typeof window !== 'undefined' ? window : globalThis);
