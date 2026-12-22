@@ -31,6 +31,16 @@
     { lib: 'pushpress', name: 'Schwungdrücken', goal: 'power', muscles: ['fdelt'], secondary: ['triceps', 'quads'], bwPct: 0, step: 2.5, why: 'Kraft aus den Beinen schnell nach oben bringen.' }
   ];
 
+  /* Vorlagen für einen Trainingstag: passende Hauptmuskeln oder Sprungübungen */
+  const TPL = [
+    { k: 'push', name: 'Push', m: ['chest', 'fdelt', 'sdelt', 'triceps'], lib: ['dip', 'ohp', 'latraise', 'triext'] },
+    { k: 'pull', name: 'Pull', m: ['lats', 'upback', 'rdelt', 'biceps'], lib: ['pullup', 'row', 'facepull', 'curl'] },
+    { k: 'beine', name: 'Beine', m: ['quads', 'hams', 'glutes', 'calves'], lib: ['squat', 'rdl', 'calf'] },
+    { k: 'ober', name: 'Oberkörper', m: ['chest', 'fdelt', 'sdelt', 'triceps', 'lats', 'upback', 'rdelt', 'biceps'], lib: ['dip', 'pullup', 'row', 'ohp'] },
+    { k: 'ganz', name: 'Ganzkörper', m: null, lib: ['squat', 'dip', 'pullup', 'rdl'] },
+    { k: 'sprung', name: 'Sprungkraft', jump: true, lib: ['cmj', 'approach', 'block'] }
+  ];
+
   const EV = { study: 'Studienlage', mixed: 'Teils belegt', rule: 'Faustregel' };
   const RULES = [
     { t: 'Maximalkraft', items: [
@@ -59,7 +69,12 @@
       { ev: 'mixed', h: 'Sprünge plus Krafttraining', d: 'Beides kombiniert verbessert den Sprung ähnlich wie Sprünge allein und zusätzlich deutlich die Maximalkraft.', s: ['wang'] },
       { ev: 'rule', h: 'Höchstens 60, 80 oder 100 Sprünge pro Einheit', d: 'Je nach Trainingsalter (unter 1, unter 2, ab 2 Jahre). Volleyball am selben oder am Vortag zählt als Sprungbelastung.', s: [] },
       { ev: 'rule', h: 'Schulter, Waden und Landung', d: 'Sinnvolle Ergänzung für Volleyballer. Dass solche Übungen Verletzungen verhindern, ist nicht gut belegt: Eine Übersicht von 2026 fand außer bei Rückenschmerzen keinen klaren Schutz.', s: ['correa'] } ] },
+    { t: 'Tagesziele', items: [
+      { ev: 'mixed', h: 'Protein: 1,6 g pro kg Körpergewicht', d: 'Ab etwa 1,6 g pro kg und Tag brachte mehr Protein im Schnitt keinen klaren weiteren Muskelzuwachs. Der Wert ist unsicher (Bereich 1,0 bis 2,2), du kannst ihn im Profil ändern. Das Training selbst bewirkt deutlich mehr als zusätzliches Protein. Bei Nierenerkrankungen vorher ärztlich abklären.', s: ['morton', 'nunes'] },
+      { ev: 'mixed', h: 'Schlaf: 8 Stunden', d: 'Empfohlen sind für Erwachsene mind. 7 Stunden und für Jugendliche 8–10. Voreingestellt sind 8, du kannst das im Profil ändern. Der persönliche Bedarf ist verschieden.', s: ['watson', 'walsh'] },
+      { ev: 'rule', h: 'Tagesserie und Joker', d: 'Reine Motivation. Ruhetage zählen als erfüllt, weil Erholung zum Training gehört. Alle 7 Tage gibt es einen Joker für einen verpassten Tag, höchstens 2.', s: [] } ] },
     { t: 'So rechnet die App', items: [
+      { ev: 'rule', h: 'Eigenes Ziel pro Trainingstag', d: 'Dieselbe Übung kann montags Maximalkraft und donnerstags Kraftausdauer sein. Gesteigert wird getrennt nach Ziel, das 1RM wird aus allen schweren Sätzen geschätzt.', s: [] },
       { ev: 'rule', h: 'Geschätztes 1RM', d: 'Formel nach Brzycki bis 10 Wiederholungen, darüber nach Epley. Reserve wird zu den Wiederholungen addiert. Wie viele Wiederholungen jemand bei 80 % schafft, schwankt stark je nach Person und Übung. Über 12 Wiederholungen ist der Wert nur grob.', s: ['nuzzo'] },
       { ev: 'mixed', h: 'Reserve ist geschätzt', d: 'Im Schnitt unterschätzen Leute um etwa eine Wiederholung, wie viele noch gehen.', s: ['halperin'] },
       { ev: 'rule', h: 'Körpergewicht zählt voll', d: 'Bei Klimmzügen und Dips rechnet die App mit 100 % Körpergewicht plus Zusatz. Genau genommen bewegen sich Hände und Unterarme kaum mit, das fällt wenig ins Gewicht.', s: [] },
@@ -79,8 +94,12 @@
     nuzzo: { a: 'Nuzzo JL, Pinto MD, Nosaka K, Steele J', y: 2023, t: 'Maximal Number of Repetitions at Percentages of the One Repetition Maximum: A Meta-Regression and Moderator Analysis', j: 'Sports Med 54(2):303–321', u: 'https://doi.org/10.1007/s40279-023-01937-7', r: 'Volltext in Auszügen' },
     ramirez: { a: 'Ramirez-Campillo R, Andrade DC, Nikolaidis PT et al.', y: 2020, t: 'Effects of Plyometric Jump Training on Vertical Jump Height of Volleyball Players: A Systematic Review with Meta-Analysis of Randomized-Controlled Trial', j: 'J Sports Sci Med 19(3):489–499', u: 'https://pmc.ncbi.nlm.nih.gov/articles/PMC7429440', r: 'Volltext in Auszügen' },
     wang: { a: 'Wang X, Lv C, Qin X, Ji S, Dong D', y: 2023, t: 'Effectiveness of plyometric training vs. complex training on the explosive power of lower limbs: A Systematic review', j: 'Front Physiol 13:1061110', u: 'https://doi.org/10.3389/fphys.2022.1061110', r: 'Volltext in Auszügen' },
-    correa: { a: 'Corrêa FG, Figueiredo RCC, Xavier DM et al.', y: 2026, t: 'Prevention of musculoskeletal injuries in volleyball athletes: a systematic review of randomized controlled trials', j: 'Fisioter Pesqui 33:e24001426', u: 'https://revistas.usp.br/fpusp/en/article/view/251673', r: 'Zusammenfassung' }
+    correa: { a: 'Corrêa FG, Figueiredo RCC, Xavier DM et al.', y: 2026, t: 'Prevention of musculoskeletal injuries in volleyball athletes: a systematic review of randomized controlled trials', j: 'Fisioter Pesqui 33:e24001426', u: 'https://revistas.usp.br/fpusp/en/article/view/251673', r: 'Zusammenfassung' },
+    morton: { a: 'Morton RW, Murphy KT, McKellar SR et al.', y: 2018, t: 'A systematic review, meta-analysis and meta-regression of the effect of protein supplementation on resistance training-induced gains in muscle mass and strength in healthy adults', j: 'Br J Sports Med 52(6):376–384', u: 'https://doi.org/10.1136/bjsports-2017-097608', r: 'Volltext in Auszügen' },
+    nunes: { a: 'Nunes EA, Colenso-Semple L, McKellar SR et al.', y: 2022, t: 'Systematic review and meta-analysis of protein intake to support muscle mass and function in healthy adults', j: 'J Cachexia Sarcopenia Muscle 13(2):795–810', u: 'https://doi.org/10.1002/jcsm.12922', r: 'Volltext in Auszügen' },
+    watson: { a: 'Watson NF, Badr MS, Belenky G et al.', y: 2015, t: 'Recommended Amount of Sleep for a Healthy Adult: A Joint Consensus Statement of the American Academy of Sleep Medicine and Sleep Research Society', j: 'Sleep 38(6):843–844', u: 'https://doi.org/10.5665/sleep.4716', r: 'Volltext' },
+    walsh: { a: 'Walsh NP et al.', y: 2021, t: 'Sleep and the athlete: narrative review and 2021 expert consensus recommendations', j: 'Br J Sports Med', u: 'https://bjsm.bmj.com/node/121079', r: 'Volltext in Auszügen' }
   };
-  root.D = { LIB, RULES, SOURCES, EV, CHECKED: '21.12.2026' };
+  root.D = { LIB, TPL, RULES, SOURCES, EV, CHECKED: '22.12.2026' };
   if (typeof module !== 'undefined' && module.exports) module.exports = root.D;
 })(typeof window !== 'undefined' ? window : globalThis);
