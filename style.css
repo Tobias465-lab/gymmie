@@ -187,3 +187,5 @@ details.meter>summary{display:block;min-height:0;font-weight:400;color:inherit}d
 .calh{display:flex;align-items:center;justify-content:space-between;margin-bottom:10px}.calh button{display:grid;place-items:center;padding:0;width:44px;height:44px;border-radius:50%;background:var(--card);font-size:22px}.calh button:disabled{opacity:.3}
 .last{margin-top:12px;padding:10px 12px 12px;border-radius:16px;background:#0003}.last>p b{font:700 19px/1.2 var(--num)}.last .chips{margin-top:8px}.last .chips button{font:700 19px/1.1 var(--num)}.last .new{border:1.5px solid var(--acc)}
 .log{margin-top:10px;display:flex;flex-wrap:wrap;gap:2px 14px;align-items:baseline}.log .mute{font-size:13px}.log b{font-size:17px!important}.log i{font:700 17px/1.2 var(--num);margin-left:7px;color:var(--good)}
+.pday{align-items:flex-start;background:var(--card);border-radius:16px;padding:12px}.warnt{color:var(--warn)}
+#toast button{white-space:nowrap;flex:none}
