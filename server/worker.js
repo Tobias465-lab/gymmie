@@ -3,8 +3,9 @@
 
 export const FIELDS = ['rank', 'streak', 'training', 'bests', 'sleep', 'protein', 'weight'];
 // Fotos liegen in einer eigenen Tabelle, die Freigabe läuft aber über dieselben Einstellungen.
-const VIS = [...FIELDS, 'photo'];
-const DEFAULT_VIS = { rank: true, streak: true, training: false, bests: false, sleep: false, protein: false, weight: false, photo: true };
+const VIS = [...FIELDS, 'photo', 'food'];
+const TABLE = { gym: 'photos', food: 'meals' }, kindOf = b => b.kind === 'food' ? 'food' : 'gym';
+const DEFAULT_VIS = { rank: true, streak: true, training: false, bests: false, sleep: false, protein: false, weight: false, photo: true, food: true };
 const NAME = /^[\p{L}\p{N}_.-]{3,20}$/u, AUTH = /^[A-Za-z0-9_-]{43}$/, ID = /^[a-f0-9]{24}$/, DATE = /^\d{4}-\d{2}-\d{2}$/;
 const DAY = 86400000, SESSION = 180 * DAY, MAX_FRIENDS = 100;
 // Fotos: base64-JPEG, klein gerechnet von der App. 7 Tage sichtbar, danach löscht sie der stündliche Lauf.
@@ -22,6 +23,8 @@ const SCHEMA = [
   'CREATE INDEX IF NOT EXISTS links_friend ON links (friend)',
   'CREATE TABLE IF NOT EXISTS photos (owner TEXT NOT NULL, date TEXT NOT NULL, created INTEGER NOT NULL, img TEXT NOT NULL, PRIMARY KEY (owner, date))',
   'CREATE INDEX IF NOT EXISTS photos_created ON photos (created)',
+  'CREATE TABLE IF NOT EXISTS meals (owner TEXT NOT NULL, date TEXT NOT NULL, created INTEGER NOT NULL, img TEXT NOT NULL, PRIMARY KEY (owner, date))',
+  'CREATE INDEX IF NOT EXISTS meals_created ON meals (created)',
   'CREATE TABLE IF NOT EXISTS hits (k TEXT PRIMARY KEY, n INTEGER NOT NULL, until INTEGER NOT NULL)'
 ];
 let ready = null;
@@ -67,12 +70,15 @@ export const readData = d => {
 };
 const readVis = (v, all) => {
   const o = {}; if (!v || typeof v !== 'object') return all ? { ...DEFAULT_VIS } : o;
-  for (const f of VIS) if (typeof v[f] === 'boolean') o[f] = v[f]; else if (all) o[f] = f === 'photo';
+  for (const f of VIS) if (typeof v[f] === 'boolean') o[f] = v[f]; else if (all) o[f] = f === 'photo' || (f === 'food' && o.photo);
   return o;
 };
 const json = s => { try { return JSON.parse(s) || {}; } catch (e) { return {}; } };
 export const filter = (data, vis, own) => { const o = {}; for (const f of FIELDS) if ((typeof own[f] === 'boolean' ? own[f] : vis[f]) === true && data[f]) o[f] = data[f]; return o; };
-const seesPhoto = (vis, own) => typeof own.photo === 'boolean' ? own.photo : vis.photo !== false;
+// Essensfotos: Ohne eigene Einstellung gilt, was für Gym-Fotos eingestellt ist.
+const withFood = v => typeof v.food === 'boolean' || typeof v.photo !== 'boolean' ? v : { ...v, food: v.photo };
+const ownFood = v => typeof v.food !== 'boolean' && v.photo === false ? { ...v, food: false } : v;
+const sees = (kind, vis, own) => { const f = kind === 'food' ? 'food' : 'photo', o = ownFood(own); return typeof o[f] === 'boolean' ? o[f] : withFood(vis)[f] !== false; };
 
 /* Nur speichern, was zumindest ein Freund sehen darf oder was allgemein freigegeben ist. */
 async function prune(db, id, vis, data) {
@@ -104,19 +110,22 @@ async function whoami(req, db) {
 }
 const pass = async (u, auth) => same(await sha(u.salt + auth), u.hash);
 
+const expire = db => db.batch(Object.values(TABLE).map(t => db.prepare(`DELETE FROM ${t} WHERE created < ?`).bind(Date.now() - KEEP)));
+
 async function me(db, u) {
-  const vis = { photo: true, ...json(u.vis) };
-  const [mine, theirs, shots] = (await db.batch([
+  const vis = withFood({ photo: true, ...json(u.vis) });
+  const shots = t => db.prepare(`SELECT owner, date, created FROM ${t} WHERE created > ?1 AND (owner = ?2 OR owner IN (SELECT owner FROM links WHERE friend = ?2 AND state = 'ok')) ORDER BY created DESC`).bind(Date.now() - KEEP, u.id);
+  const [mine, theirs, gym, food] = (await db.batch([
     db.prepare('SELECT l.friend AS id, l.state, l.vis, u.name FROM links l JOIN users u ON u.id = l.friend WHERE l.owner = ?').bind(u.id),
     db.prepare("SELECT l.owner AS id, l.state, l.vis, u.name, u.vis AS uvis, u.data, u.updated FROM links l JOIN users u ON u.id = l.owner WHERE l.friend = ? AND l.state != 'blocked'").bind(u.id),
-    db.prepare("SELECT owner, date, created FROM photos WHERE created > ?1 AND (owner = ?2 OR owner IN (SELECT owner FROM links WHERE friend = ?2 AND state = 'ok')) ORDER BY created DESC").bind(Date.now() - KEEP, u.id)
+    shots('photos'), shots('meals')
   ])).map(r => r.results);
   const by = Object.fromEntries(mine.map(m => [m.id, m]));
-  const photos = id => shots.filter(p => p.owner === id).map(p => ({ date: p.date, at: p.created }));
+  const photos = (list, id) => list.filter(p => p.owner === id).map(p => ({ date: p.date, at: p.created }));
   const pick = l => l.map(({ id, name }) => ({ id, name }));
   return {
-    id: u.id, name: u.name, vis, photos: photos(u.id),
-    friends: theirs.filter(t => t.state === 'ok' && by[t.id] && by[t.id].state === 'ok').map(t => ({ id: t.id, name: t.name, updated: t.updated, data: filter(json(t.data), json(t.uvis), json(t.vis)), vis: json(by[t.id].vis), photos: seesPhoto(json(t.uvis), json(t.vis)) ? photos(t.id) : [] })),
+    id: u.id, name: u.name, vis, photos: photos(gym, u.id), meals: photos(food, u.id),
+    friends: theirs.filter(t => t.state === 'ok' && by[t.id] && by[t.id].state === 'ok').map(t => ({ id: t.id, name: t.name, updated: t.updated, data: filter(json(t.data), json(t.uvis), json(t.vis)), vis: ownFood(json(by[t.id].vis)), photos: sees('gym', json(t.uvis), json(t.vis)) ? photos(gym, t.id) : [], meals: sees('food', json(t.uvis), json(t.vis)) ? photos(food, t.id) : [] })),
     incoming: pick(theirs.filter(t => t.state === 'asked' && !(by[t.id] && by[t.id].state === 'blocked'))),
     outgoing: pick(mine.filter(m => m.state === 'asked')), blocked: pick(mine.filter(m => m.state === 'blocked'))
   };
@@ -169,7 +178,10 @@ const USER = {
     return {};
   },
   async vis(db, u, b) {
-    const vis = readVis(b.vis, true), data = await prune(db, u.id, vis, json(u.data));
+    const vis = readVis(b.vis, true), old = json(u.vis);
+    // Ältere App-Versionen kennen Essensfotos nicht: Dann bleibt die bisherige Einstellung.
+    if (!(b.vis && typeof b.vis.food === 'boolean') && typeof old.food === 'boolean') vis.food = old.food;
+    const data = await prune(db, u.id, vis, json(u.data));
     await db.prepare('UPDATE users SET vis = ?, data = ? WHERE id = ?').bind(JSON.stringify(vis), JSON.stringify(data), u.id).run();
     return me(db, { ...u, vis: JSON.stringify(vis) });
   },
@@ -218,28 +230,28 @@ const USER = {
     ]);
     return me(db, u);
   },
-  // Ein Foto pro Trainingstag. Der Zeitpunkt kommt vom Server, das Datum darf wegen der Zeitzone um einen Tag abweichen.
+  // Pro Tag ein Gym-Foto und ein Essensfoto, ein neues ersetzt das alte. Der Zeitpunkt kommt vom Server, das Datum darf wegen der Zeitzone um einen Tag abweichen.
   async photo(db, u, b) {
     const date = day(b.date), now = Date.now();
     if (!date || !(Math.abs(Date.parse(date + 'T12:00:00Z') - now) < 1.6 * DAY)) fail(400, 'Das Foto muss von heute sein.');
     if (typeof b.img !== 'string' || b.img.length > MAX_PHOTO || !JPEG.test(b.img)) fail(400, 'Mit dem Foto stimmt etwas nicht. Nimm es noch einmal auf.');
-    await limit(db, 'photo:' + u.id, 15, DAY);
-    await db.prepare('DELETE FROM photos WHERE created < ?').bind(now - KEEP).run();
-    if ((await db.prepare('SELECT COUNT(*) AS n FROM photos').first()).n >= MAX_PHOTOS) fail(503, 'Gerade ist kein Platz für neue Fotos. Probier es morgen noch einmal.');
-    await db.prepare('INSERT INTO photos (owner, date, created, img) VALUES (?1, ?2, ?3, ?4) ON CONFLICT (owner, date) DO UPDATE SET created = ?3, img = ?4').bind(u.id, date, now, b.img).run();
+    await limit(db, 'photo:' + u.id, 20, DAY);
+    await expire(db);
+    if ((await db.prepare('SELECT (SELECT COUNT(*) FROM photos) + (SELECT COUNT(*) FROM meals) AS n').first()).n >= MAX_PHOTOS) fail(503, 'Gerade ist kein Platz für neue Fotos. Probier es morgen noch einmal.');
+    await db.prepare(`INSERT INTO ${TABLE[kindOf(b)]} (owner, date, created, img) VALUES (?1, ?2, ?3, ?4) ON CONFLICT (owner, date) DO UPDATE SET created = ?3, img = ?4`).bind(u.id, date, now, b.img).run();
     return me(db, u);
   },
   async photoget(db, u, b) {
     const id = readId(b.id), date = day(b.date) || fail(400, 'Ungültige Anfrage.');
     if (id !== u.id) {
       const l = await db.prepare("SELECT l.vis, u.vis AS uvis FROM links l JOIN users u ON u.id = l.owner JOIN links r ON r.owner = l.friend AND r.friend = l.owner AND r.state = 'ok' WHERE l.owner = ? AND l.friend = ? AND l.state = 'ok'").bind(id, u.id).first();
-      if (!l || !seesPhoto(json(l.uvis), json(l.vis))) fail(404, 'Dieses Foto gibt es nicht mehr.');
+      if (!l || !sees(kindOf(b), json(l.uvis), json(l.vis))) fail(404, 'Dieses Foto gibt es nicht mehr.');
     }
-    const p = await db.prepare('SELECT img FROM photos WHERE owner = ? AND date = ? AND created > ?').bind(id, date, Date.now() - KEEP).first();
+    const p = await db.prepare(`SELECT img FROM ${TABLE[kindOf(b)]} WHERE owner = ? AND date = ? AND created > ?`).bind(id, date, Date.now() - KEEP).first();
     return p || fail(404, 'Dieses Foto gibt es nicht mehr.');
   },
   async photodel(db, u, b) {
-    await db.prepare('DELETE FROM photos WHERE owner = ? AND date = ?').bind(u.id, day(b.date) || fail(400, 'Ungültige Anfrage.')).run();
+    await db.prepare(`DELETE FROM ${TABLE[kindOf(b)]} WHERE owner = ? AND date = ?`).bind(u.id, day(b.date) || fail(400, 'Ungültige Anfrage.')).run();
     return me(db, u);
   },
   async password(db, u, b) {
@@ -257,6 +269,7 @@ const USER = {
     if (!(await pass(u, readAuth(b.auth)))) fail(403, 'Das Passwort stimmt nicht.');
     await db.batch([
       db.prepare('DELETE FROM photos WHERE owner = ?').bind(u.id),
+      db.prepare('DELETE FROM meals WHERE owner = ?').bind(u.id),
       db.prepare('DELETE FROM links WHERE owner = ?1 OR friend = ?1').bind(u.id),
       db.prepare('DELETE FROM sessions WHERE user = ?').bind(u.id),
       db.prepare('DELETE FROM users WHERE id = ?').bind(u.id)
@@ -268,7 +281,7 @@ const USER = {
 const reply = (body, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' } });
 
 export default {
-  async scheduled(ev, env) { await init(env.DB); await env.DB.prepare('DELETE FROM photos WHERE created < ?').bind(Date.now() - KEEP).run(); },
+  async scheduled(ev, env) { await init(env.DB); await expire(env.DB); },
   async fetch(req, env) {
     const url = new URL(req.url);
     if (!url.pathname.startsWith('/api/')) return env.ASSETS.fetch(req);

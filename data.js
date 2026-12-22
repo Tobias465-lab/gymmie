@@ -5,11 +5,11 @@
   const LIB = [
     { lib: 'pullup', name: 'Klimmzüge', goal: 'strength', muscles: ['lats'], secondary: ['biceps', 'upback'], bwPct: 100, step: 1.25, std: [1, 1.15, 1.35, 1.55, 1.75, 2], why: 'Grundübung für den Zug nach unten.' },
     { lib: 'dip', name: 'Dips', goal: 'strength', muscles: ['chest'], secondary: ['triceps', 'fdelt'], bwPct: 100, step: 2.5, std: [1, 1.25, 1.5, 1.75, 2, 2.3], why: 'Grundübung für den Druck nach unten.' },
-    { lib: 'row', name: 'Rudern (Kabel oder Maschine)', goal: 'hyper', muscles: ['upback'], secondary: ['lats', 'biceps', 'rdelt'], bwPct: 0, step: 2.5, why: 'Waagrechtes Ziehen fehlt neben Klimmzügen und Dips meistens.' },
+    { lib: 'row', name: 'Rudern (Kabel oder Maschine)', goal: 'hyper', muscles: ['upback'], secondary: ['lats', 'biceps', 'rdelt'], bwPct: 0, step: 2.5, why: 'Waagrechtes Ziehen für den oberen Rücken.' },
     { lib: 'ohp', name: 'Schulterdrücken', goal: 'hyper', muscles: ['fdelt'], secondary: ['triceps', 'sdelt'], bwPct: 0, step: 2.5, std: [0.35, 0.5, 0.65, 0.8, 0.95, 1.1], why: 'Kraft über Kopf, auch für Block und Angriff.' },
     { lib: 'bench', name: 'Bankdrücken', goal: 'hyper', muscles: ['chest'], secondary: ['triceps', 'fdelt'], bwPct: 0, step: 2.5, std: [0.5, 0.8, 1.1, 1.4, 1.7, 2], why: 'Grundübung für Brust und Trizeps.' },
     { lib: 'pulldown', name: 'Latzug', goal: 'hyper', muscles: ['lats'], secondary: ['biceps', 'upback'], bwPct: 0, step: 2.5, why: 'Mehr Rückensätze, wenn Klimmzüge zu schwer für das Zielvolumen sind.' },
-    { lib: 'latraise', name: 'Seitheben', goal: 'hyper', muscles: ['sdelt'], secondary: [], bwPct: 0, step: 1, why: 'Die seitliche Schulter bekommt bei Klimmzügen und Dips kaum Arbeit.' },
+    { lib: 'latraise', name: 'Seitheben', goal: 'hyper', muscles: ['sdelt'], secondary: [], bwPct: 0, step: 1, why: 'Trainiert die seitliche Schulter direkt.' },
     { lib: 'facepull', name: 'Face Pulls', goal: 'hyper', muscles: ['rdelt'], secondary: ['upback'], bwPct: 0, step: 2.5, why: 'Hintere Schulter als Gegengewicht zum Drücken.' },
     { lib: 'curl', name: 'Bizeps-Curls', goal: 'hyper', muscles: ['biceps'], secondary: [], bwPct: 0, step: 1, why: 'Hilft beim Beugen der Arme im Klimmzug.' },
     { lib: 'triext', name: 'Trizepsdrücken am Kabel', goal: 'hyper', muscles: ['triceps'], secondary: [], bwPct: 0, step: 2.5, why: 'Hilft beim Strecken der Arme in den Dips.' },

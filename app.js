@@ -102,7 +102,7 @@
       <button class="pill ${S.todayDone ? 'hot' : ''}" data-a="streak" aria-label="Tagesserie: ${S.n}">${FLAME}<b>${S.n}</b></button><button data-a="ranks" aria-label="Rang ${rk.name}"><img src="${rankImg(rk.i)}" alt="" width="46" height="46"></button></header>`;
     const strip = `<div class="week">${[0, 1, 2, 3, 4, 5, 6].map(i => { const x = L.addDays(a, i), rec = st.days[x], ok = x === t ? S.todayDone : L.full(rec && rec.ok), p = L.dayPlan(st, x); const state = ok ? 'full' : S.used[x] ? 'joker' : ''; const lab = !p ? '' : L.isRest(p) ? 'Ruhe' : dayName(p);
       return `<button data-a="wday" data-v="${i}" class="${state} ${x === t ? 'now' : ''}" aria-label="${L.DAYS[i]}: ${esc(lab || 'kein Plan')}${ok ? ', alle Ziele geschafft' : S.used[x] ? ', Joker eingesetzt' : ''}"><span>${L.DAYS[i].slice(0, 2)}</span><i>${ok ? '✓' : S.used[x] ? 'J' : L.pdate(x).getDate()}</i></button>`; }).join('')}</div>`;
-    const tr = g.train, rings = `<div class="goals">${ring(tr.ok ? 1 : tr.of ? tr.n / tr.of : 0, tr.ok, ICON.dumb, 'Training', tr.rest ? 'Ruhetag' : tr.ok ? 'Geschafft' : tr.of ? tr.n + (d && d.emom ? ' von ' : '/') + tr.of + (d && d.emom ? '' : tr.of === 1 ? ' Übung' : ' Übungen') : 'Offen', 'gtrain')}${ring((g.sleep.v || 0) / g.sleep.goal, g.sleep.ok, ICON.moon, 'Schlaf', g.sleep.v == null ? 'Eintragen' : nf(g.sleep.v) + ' von ' + nf(g.sleep.goal) + ' h', 'gsleep')}${ring((g.protein.v || 0) / g.protein.goal, g.protein.ok, ICON.food, 'Protein', (g.protein.v == null ? 0 : nf(g.protein.v)) + ' von ' + g.protein.goal + ' g', 'gprot')}</div>`;
+    const tr = g.train, rings = `<div class="goals">${ring(tr.ok ? 1 : tr.of ? tr.n / tr.of : 0, tr.ok, ICON.dumb, 'Training', tr.rest ? 'Ruhetag' : tr.ok ? 'Geschafft' : tr.of ? tr.n + '/' + tr.of + (d && d.emom ? ' Minuten' : tr.of === 1 ? ' Übung' : ' Übungen') : 'Offen', 'gtrain')}${ring((g.sleep.v || 0) / g.sleep.goal, g.sleep.ok, ICON.moon, 'Schlaf', g.sleep.v == null ? 'Eintragen' : nf(g.sleep.v) + ' von ' + nf(g.sleep.goal) + ' h', 'gsleep')}${ring((g.protein.v || 0) / g.protein.goal, g.protein.ok, ICON.food, 'Protein', (g.protein.v == null ? 0 : nf(g.protein.v)) + ' von ' + g.protein.goal + ' g', 'gprot')}</div>`;
     return top + moveHint() + strip + rings + todayCard(d, tr, t) + backupHint();
   }
   function todayCard(d, tr, t) {
@@ -206,7 +206,7 @@
     if (!em) {
       const d = L.dayPlan(st, t), its = L.emomItems(st, t);
       if (!its.length) { ui.work = false; return vHeute(); }
-      if (!setup || setup.date !== t) setup = { date: t, rounds: d.emom, items: its.map(i => ({ id: i.ex.id, w: nf(Math.abs(i.ext)), help: i.ext < 0, r: String(i.reps), why: i.why })) };
+      if (!setup || setup.date !== t) setup = { date: t, rounds: d.emom, items: its.map(i => ({ id: i.ex.id, w: i.open ? '' : nf(Math.abs(i.ext)), help: i.ext < 0, r: String(i.reps), why: i.why })) };
       return `<div class="top"><button class="x" data-a="back" aria-label="Zurück zu Heute">‹</button><h1 class="grow" style="font-size:28px">EMOM</h1></div><p class="mute" style="margin-bottom:14px">Jede Minute startet ein Satz, reihum. Was von der Minute übrig ist, ist deine Pause.</p>
         ${setup.items.map((i, n) => { const e = ex(i.id), bw = L.share(e) > 0; return `<div class="card"><h3>${esc(e.name)}</h3><p class="small mute">${esc(i.why)}</p><div class="fields" style="margin:10px 0 0">${numField('m-w' + n, bw ? (i.help ? 'Hilfe in kg' : 'Zusatz in kg') : 'Gewicht in kg', i.w, e.step || 2.5)}${numField('m-r' + n, 'Wiederholungen', i.r, 1)}</div></div>`; }).join('')}
         <div class="card">${numField('m-n', 'Runden', String(setup.rounds), 1)}</div><p class="err" id="m-err" role="alert" hidden></p><button class="btn pri" style="margin-top:14px" data-a="emgo">Los</button>`;
@@ -305,6 +305,8 @@
       openSheet(head('Übung hinzufügen', ['dview', 'main']) + (left.length ? `<h3 class="sec">Deine Übungen</h3>${menu(left.map(e => plus('dadd', e.id, e.name, MUSCLES[e.muscles[0]])))}` : '') + (rest.length ? '<div style="margin-top:14px">' + fold('dlibs', left.length ? 'Weitere Übungen' : 'Alle Übungen', String(rest.length), menu(rest.map(l => plus('dlib', l.lib, l.name, MUSCLES[l.muscles[0]])))) + '</div>' : '') + '<button class="btn pri" style="margin-top:16px" data-a="dview" data-v="main">Fertig</button>');
       sheet.scrollTop = pos; return;
     }
+    const days = st.plan ? st.plan.map((x, i) => ({ x, i })).filter(({ x, i }) => i !== d.i && x.items.some(id => ex(id) && !ex(id).archived)) : [];
+    if (d.view === 'copy') return openSheet(head('Tag übernehmen', ['dview', 'main']) + menu(days.map(({ x, i }) => row('dcopy', i, x.name || dayName(x), L.DAYS[i]))));
     const sugOwn = t ? match(t).filter(id => !d.items.includes(id)).map(ex) : [], sugLib = t ? (sp ? SPORTS[sp].t[t.k].lib : t.lib).filter(l => !have.has(l)).map(l => LIB.find(x => x.lib === l)) : [];
     const sugs = [...sugOwn.map(e => plus('dadd', e.id, e.name, MUSCLES[e.muscles[0]])), ...sugLib.map(l => plus('dlib', l.lib, l.name, MUSCLES[l.muscles[0]]))], my = Object.keys(SPORTS).filter(k => mine().includes(k) || k === sp);
     const load = d.items.some(x => dx(x).goal !== 'jump');
@@ -314,7 +316,7 @@
       ${sp && !t && !d.vb ? '<p class="small mute" style="margin-top:8px">Wähl oben Push, Pull oder ein anderes Training, dann kommen passende Übungen.</p>' : ''}
       ${d.items.length ? `<div class="menu" style="margin-top:16px">${d.items.map((id, n) => `<div class="mrow"><span class="grow">${esc(dx(id).name)}${d.opt.includes(id) && !d.emom ? ' <span class="small mute">optional</span>' : ''}</span>${n ? `<button class="ic_" data-a="dup" data-v="${n}" aria-label="${esc(dx(id).name)} nach oben">↑</button>` : ''}<button class="ic_" data-a="ddel" data-v="${n}" aria-label="${esc(dx(id).name)} entfernen">×</button></div>`).join('')}</div>` : ''}
       ${sugs.length ? (d.items.length ? '<div style="margin-top:10px">' + fold('dsug', 'Passt zu ' + tName(t, sp), String(sugs.length), menu(sugs)) + '</div>' : `<h3 class="sec">Tippe an, was du machen willst</h3>${menu(sugs)}`) : ''}
-      <button class="btn" style="margin-top:10px" data-a="dview" data-v="add">${sugs.length ? 'Andere Übung' : 'Übung hinzufügen'}</button>
+      <button class="btn" style="margin-top:10px" data-a="dview" data-v="add">${sugs.length ? 'Andere Übung' : 'Übung hinzufügen'}</button>${!d.items.length && days.length ? '<button class="btn" style="margin-top:10px" data-a="dview" data-v="copy">Von anderem Tag übernehmen</button>' : ''}
       ${d.items.length || d.k ? '<div style="margin-top:10px">' + fold('dmore', 'Mehr Einstellungen', '', `<label class="f" style="margin-top:0"><span>Name</span><input id="d-name" maxlength="40" value="${esc(d.name)}"></label>
         ${load && !d.emom ? `<fieldset><legend>Ziel für diesen Tag</legend><div class="chips">${['strength', 'hyper', 'endurance', 'power'].map(g => `<button data-a="dgoal" data-v="${g}" aria-pressed="${d.goal === g}">${GOALS[g].name}</button>`).join('')}<button data-a="dgoal" data-v="" aria-pressed="${!d.goal}">Je Übung</button></div></fieldset>` : ''}
         ${d.items.length && !d.emom ? `<fieldset><legend>Optional, zählt nicht zum Tagesziel</legend><div class="chips">${d.items.map(id => `<button data-a="dopt" data-v="${esc(id)}" aria-pressed="${d.opt.includes(id)}">${esc(dx(id).name)}</button>`).join('')}</div></fieldset>` : ''}
@@ -368,11 +370,13 @@
     return `${rows(act)}<button class="btn pri" style="margin-top:12px" data-a="lib">Übung hinzufügen</button>${arc.length ? '<div style="margin-top:12px">' + fold('arc', 'Archiv', String(arc.length), rows(arc)) + '</div>' : ''}`;
   }
   const libItem = l => `<button class="mrow" data-a="add" data-v="${l.lib}" aria-label="${esc(l.name)} hinzufügen"><span class="grow">${esc(l.name)}<span class="small mute" style="display:block">${esc(l.why)}</span></span><span aria-hidden="true">+</span></button>`;
+  // Wer neu anfängt, startet bei neu gewählten Übungen mit Muskelaufbau statt schwerer Maximalkraft
+  const easy = e => { const a = st.profile.trainingAge; if ((a == null || a <= .5) && e.goal === 'strength') e.goal = 'hyper'; return e; };
   const fromLib = l => ({ id: L.uid(), name: l.name, goal: l.goal, muscles: l.muscles.slice(), secondary: l.secondary.slice(), bwPct: l.bwPct, step: l.step, baseline: [], baselineDate: null, repMin: l.rep ? l.rep[0] : null, repMax: l.rep ? l.rep[1] : null, sets: l.sets || null, rest: null, std: l.std ? l.std.slice() : null, lib: l.lib, note: '', archived: false });
   const libSheet = () => {
     const have = new Set(st.exercises.filter(e => !e.archived).map(e => e.lib)), left = LIB.filter(l => !have.has(l.lib));
     const sug = exLists().sug.slice(0, 3);
-    openSheet(head('Übung hinzufügen') + menu([row('new', '', 'Eigene Übung anlegen')]) + (sug.length ? '<h3 class="sec">Passt zu dir</h3>' + menu(sug.map(libItem)) : '') + '<h3 class="sec">Alle Übungen</h3>' + Object.keys(GOALS).map(g => { const a = left.filter(l => l.goal === g); return a.length ? fold('lib-' + g, GOALS[g].name, String(a.length), menu(a.map(libItem))) : ''; }).join(''));
+    openSheet(head('Übung hinzufügen') + menu([row('new', '', 'Eigene Übung anlegen')]) + (sug.length ? '<h3 class="sec">Passt zu dir</h3>' + menu(sug.map(libItem)) : '') + '<h3 class="sec">Alle Übungen</h3>' + Object.keys(GOALS).filter(g => g !== 'jump' || mine().length).map(g => { const a = left.filter(l => l.goal === g); return a.length ? fold('lib-' + g, GOALS[g].name, String(a.length), menu(a.map(libItem))) : ''; }).join(''));
   };
 
   let ed = null;
@@ -386,7 +390,7 @@
     const n = st.sets.filter(s => s.exId === e.id).length;
     openSheet(head(e.isNew ? 'Neue Übung' : 'Übung ändern') + `
       <label class="f" style="margin-top:0"><span>Name</span><input id="e-name" maxlength="60" value="${esc(e.name)}"></label>
-      <fieldset><legend>Ziel</legend><div class="chips">${Object.keys(GOALS).map(k => `<button data-a="egoal" data-v="${k}" aria-pressed="${k === e.goal}">${GOALS[k].name}</button>`).join('')}</div><p class="small mute" style="margin-top:8px">${g.rule}</p></fieldset>
+      <fieldset><legend>Ziel</legend><div class="chips">${Object.keys(GOALS).filter(k => k !== 'jump' || jump || mine().length).map(k => `<button data-a="egoal" data-v="${k}" aria-pressed="${k === e.goal}">${GOALS[k].name}</button>`).join('')}</div><p class="small mute" style="margin-top:8px">${g.rule}</p></fieldset>
       <label class="f"><span>Hauptmuskel</span><select id="e-main">${e.muscles[0] ? '' : '<option value="">Bitte wählen</option>'}${Object.keys(MUSCLES).map(m => `<option value="${m}" ${e.muscles[0] === m ? 'selected' : ''}>${MUSCLES[m]}</option>`).join('')}</select></label>
       <details class="fold" id="e-more" style="margin-top:14px" ${e.open ? 'open' : ''}><summary><span class="grow">Mehr Einstellungen</span></summary><div class="in_">
       <span class="lab">Weitere Muskeln (zählen als halber Satz)</span><div class="chips" style="margin-top:8px">${Object.keys(MUSCLES).filter(m => m !== e.muscles[0]).map(m => `<label><input type="checkbox" name="e-sec" value="${m}" ${e.secondary.includes(m) || e.muscles.includes(m) ? 'checked' : ''}>${MUSCLES[m]}</label>`).join('')}</div>
@@ -397,7 +401,7 @@
       <label class="f"><span>Notiz</span><textarea id="e-note" maxlength="300">${esc(e.note)}</textarea></label></div></details>
       <p class="err" role="alert" ${err ? '' : 'hidden'}>${esc(err)}</p>
       <button class="btn pri" style="margin-top:14px" data-a="esave">Speichern</button>
-      ${e.isNew ? '' : `<div class="btns" style="margin-top:10px"><button class="btn" data-a="earch">${e.archived ? 'Wieder verwenden' : 'Archivieren'}</button><button class="btn bad" data-a="edel">Löschen</button></div>${n ? `<p class="small mute" style="margin-top:8px">Archivieren behält deine ${n} Sätze. Löschen entfernt sie.</p>` : ''}`}`);
+      ${e.isNew ? '' : `<div class="btns" style="margin-top:10px"><button class="btn" data-a="earch">${e.archived ? 'Wieder verwenden' : 'Archivieren'}</button><button class="btn bad" data-a="edel">Löschen</button></div>${n ? `<p class="small mute" style="margin-top:8px">Archivieren behält ${n === 1 ? 'deinen Satz' : 'deine ' + n + ' Sätze'}. Löschen entfernt ${n === 1 ? 'ihn' : 'sie'}.</p>` : ''}`}`);
     sheet.scrollTop = pos;
   }
   function readEditor() {
@@ -636,7 +640,7 @@
     emom: () => { stopTimer(); closeSheet(); ui.tab = 'heute'; ui.work = 'emom'; setup = null; render(true); },
     emgo: () => {
       emRead(); const items = [], fail = m => { $('#m-err').textContent = m; $('#m-err').hidden = false; }, n = parse(setup.rounds);
-      for (const i of setup.items) { const e = ex(i.id), w = parse(i.w), q = parse(i.r); if (!(w >= 0 && w <= 1000) || !(Number.isInteger(q) && q >= 1 && q <= 100)) return fail('Prüf Gewicht und Wiederholungen bei ' + e.name + '.'); if (!L.share(e) && !w) return fail('Trag bei ' + e.name + ' ein Gewicht ein.'); items.push({ id: i.id, w: i.help ? -w : w, r: q }); }
+      for (const i of setup.items) { const e = ex(i.id), w = parse(i.w), q = parse(i.r); if (!String(i.w).trim()) return fail('Trag bei ' + e.name + ' ein Gewicht ein.'); if (!(w >= 0 && w <= 1000) || !(Number.isInteger(q) && q >= 1 && q <= 100)) return fail('Prüf Gewicht und Wiederholungen bei ' + e.name + '.'); if (!L.share(e) && !L.isBody(e) && !w) return fail('Trag bei ' + e.name + ' ein Gewicht ein.'); items.push({ id: i.id, w: i.help ? -w : w, r: q }); }
       if (!(Number.isInteger(n) && n >= 1 && n <= 20)) return fail('Runden: 1 bis 20.');
       if (st.settings.sound && !audio) try { audio = new (window.AudioContext || window.webkitAudioContext)(); } catch (_) {} if (audio && audio.state === 'suspended') audio.resume();
       em = { date: today(), start: Date.now(), seen: Date.now(), paused: null, rounds: n, items, done: {} }; emLast = -1; emSave(); wake(); emTick(); scrollTo(0, 0); },
@@ -660,13 +664,14 @@
       drawDay(); },
     sports: v => { sv = { sp: null, k: null, from: v || '', week: false }; sportSheet(); }, spick: v => { sv = { ...sv, sp: v || null, k: null, week: false }; sportSheet(); }, sview: v => { sv.k = v; sv.week = false; sportSheet(); }, sweek: () => { sv.week = true; sportSheet(); },
     prog: (v, b) => { ui.prog = v; ui.metric = null; render(); if (b) $('#p-ex').scrollIntoView(); },
+    dcopy: v => { const i = de.i, vb = de.vb, sp = de.sport, x = st.plan[+v]; openDay(+v); Object.assign(de, { i, vb: false, view: 'main' }); if (vb) { de.vb = true; de.sport = sp; if (x.sport !== sp) de.k = null; } folds.delete('dsug'); drawDay(); },
     dview: v => { dread(); de.view = v; sheet.scrollTop = 0; drawDay(); },
     splan: v => { const d = st.plan && st.plan[+v]; openDay(+v); de.vb = !!(d && d.vb && (d.sport || 'volleyball') === sv.sp); fillSport(sv.k, sv.sp); drawDay(); },
     stoday: () => { de = { items: [], opt: [], fresh: {}, prev: null }; fillSport(sv.k, sv.sp); adopt(de.items); const one = { ...L.restDay(), name: de.name, sport: sv.sp, items: de.items }; de = null; closeSheet(); ui.tab = 'heute'; ui.work = false; ui.form = null; setDay(today(), r => { r.one = one; r.fin = false; }, 'Training für heute gewählt'); },
     wsport: v => { closeSheet(); ui.tab = 'wissen'; render(true); const h = $('#w-' + v); if (h) h.scrollIntoView(); },
     dtpl: v => { dread(); const t = TPL.find(x => x.k === v); if (de.sport) fillSport(v, de.sport); else if (de.k !== v) { if (de.k) de.mem[de.k] = { items: de.items, opt: de.opt, emom: de.emom, goal: de.goal }; const own = !de.k && de.items.length; Object.assign(de, { k: v, name: t.name }, own ? {} : { items: [], opt: [], emom: null, goal: null }, own ? {} : de.mem[v]); folds.add('dsug'); } drawDay(); }, dadd: v => { dread(); de.items.push(v); drawDay(); }, ddel: v => { dread(); de.items.splice(+v, 1); drawDay(); },
     dup: v => { dread(); const n = +v, x = de.items.splice(n, 1)[0]; de.items.splice(n - 1, 0, x); drawDay(); },
-    dlib: v => { dread(); const id = draftId(v); if (!de.items.includes(id)) de.items.push(id); drawDay(); },
+    dlib: v => { dread(); const id = draftId(v); if (de.fresh[id] && !de.sport) easy(de.fresh[id]); if (!de.items.includes(id)) de.items.push(id); drawDay(); },
     dsave: () => { dread(); const d = de, rest = !d.items.length && !d.vb; adopt(d.items); ensurePlan()[d.i] = rest ? L.restDay() : { name: d.items.length ? d.name : spName(d.sport), goal: d.items.length ? d.goal : null, items: d.items, vb: d.vb, sport: d.sport || null, opt: d.emom ? [] : d.opt.filter(x => d.items.includes(x)), emom: d.items.length ? d.emom : null }; ui.form = null; commit(L.DAYS[d.i] + ' gespeichert'); },
     log: logSet, editset: editSet, ssave: saveSet,
     sdel: () => { const i = st.sets.findIndex(s => s.id === es.id), s = st.sets.splice(i, 1)[0]; commit(); toast('Satz gelöscht', 'Rückgängig', () => { st.sets.push(s); commit(); }); },
@@ -675,7 +680,7 @@
     help: v => { readForm(); ui.form.help = v === '1'; render(); },
     't+': () => { if (timer) { timer.end = Math.max(timer.end, Date.now()) + 30000; timer.rang = false; tick(); } }, tx: stopTimer,
     game: v => { const t = today(), k = v || 'volleyball', i = st.games.findIndex(g => g.date === t && L.gameSport(g) === k); closeSheet(); setDay(t, () => { if (i >= 0) st.games.splice(i, 1); else st.games.push({ id: L.uid(), date: t, sport: k }); }, spName(k) + (i >= 0 ? ' entfernt' : ' eingetragen')); },
-    add: v => { const e = fromLib(LIB.find(l => l.lib === v)); const old = st.exercises.find(x => x.lib === v && x.archived); if (old) { old.archived = false; save(); render(); toast(old.name + ' ist wieder da'); if (sheet.open) libSheet(); return; } st.exercises.push(e); save(); render(); if (sheet.open) { const p = sheet.scrollTop; libSheet(); sheet.scrollTop = p; } toast(e.name + ' hinzugefügt'); },
+    add: v => { const e = easy(fromLib(LIB.find(l => l.lib === v))); const old = st.exercises.find(x => x.lib === v && x.archived); if (old) { old.archived = false; save(); render(); toast(old.name + ' ist wieder da'); if (sheet.open) libSheet(); return; } st.exercises.push(e); save(); render(); if (sheet.open) { const p = sheet.scrollTop; libSheet(); sheet.scrollTop = p; } toast(e.name + ' hinzugefügt'); },
     new: () => editor({ id: L.uid(), name: '', goal: 'hyper', muscles: [], secondary: [], bwPct: 0, step: 2.5, baseline: [], baselineDate: null, repMin: null, repMax: null, sets: null, rest: null, std: null, lib: null, note: '', archived: false }),
     edit: v => editor(ex(v)),
     egoal: v => { readEditor(); if (ed.goal !== v) { const j = (ed.goal === 'jump') !== (v === 'jump'); ed.goal = v; ed.repMin = ed.repMax = ed.sets = ed.rest = null; if (!(ed.step > 0)) ed.step = 2.5; if (j) ed.std = null; if (v === 'jump') { ed.bwPct = 0; ed.baseline = []; } } drawEditor(); },

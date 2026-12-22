@@ -29,7 +29,7 @@
   const isSport = k => typeof k === 'string' && Object.hasOwn(SPORTS, k);
   const gameSport = g => isSport(g.sport) ? g.sport : 'volleyball';
   /* Übungen, die man ohne Zusatzgewicht beginnt und zuerst über Wiederholungen steigert */
-  const BODY = new Set(['legraise', 'nordic', 'copen']);
+  const BODY = new Set(['legraise', 'nordic', 'copen']), isBody = e => BODY.has(e.lib);
   /* Kleine Hilfsmuskeln, für die das 10-Sätze-Ziel nicht gedacht ist */
   const HELP = new Set(['adds', 'neck']);
   const WEEK_SETS = 10, WEEK_DAYS = 2;
@@ -433,7 +433,7 @@
       const est = estimate(st, ex, date), own = bw * share(ex);
       if (est && own) return { ex, ext: 0, reps: clamp(Math.floor(maxReps(est.e1, own) / 2), 1, 15), why: 'Etwa die Hälfte von dem, was am Stück geht' };
       if (est) return { ex, ext: rnd(est.e1 / factor(16), ex.step || 2.5, 'down'), reps: 8, why: 'Etwa die Hälfte von dem, was am Stück geht' };
-      return { ex, ext: 0, reps: 8, why: 'Nimm ein Gewicht, das du etwa 16-mal schaffst' };
+      return own || isBody(ex) ? { ex, ext: 0, reps: 8, why: 'Etwa halb so viele, wie du am Stück schaffst' } : { ex, ext: 0, open: true, reps: 8, why: 'Nimm ein Gewicht, das du etwa 16-mal schaffst' };
     }) : [];
   };
   const trainState = (st, date) => {
@@ -661,7 +661,7 @@
     return o;
   };
 
-  const L = { SPORTS, gameSport, sportsOf, setSports, DAYS, wd, eff, goalOf, restDay, isRest, full, dayPlan, dayItems, emomItems, emomSets, trainState, proteinGoal, goals, okList, sync, dayStreak, planHints, GOALS, REP_LIMITS, MUSCLES, WEEK_SETS, WEEK_DAYS, RANKS, RP, isQuality, dstr, pdate, addDays, diffDays, weekStart, isDate, factor, maxReps, bwAt, share, setLoad, setE1, setsOf, sessionsOf, estimate, cfg, plan, status, queue, weekMuscles, weekSets, series, stalled, points, WP, weekScore, trained, settle, rankOf, streak, exRank, uid, blank, clean, merge, nf, kgx, jumpCap, contactsOn, rnd };
+  const L = { SPORTS, gameSport, sportsOf, setSports, DAYS, wd, eff, goalOf, restDay, isRest, full, dayPlan, dayItems, emomItems, isBody, emomSets, trainState, proteinGoal, goals, okList, sync, dayStreak, planHints, GOALS, REP_LIMITS, MUSCLES, WEEK_SETS, WEEK_DAYS, RANKS, RP, isQuality, dstr, pdate, addDays, diffDays, weekStart, isDate, factor, maxReps, bwAt, share, setLoad, setE1, setsOf, sessionsOf, estimate, cfg, plan, status, queue, weekMuscles, weekSets, series, stalled, points, WP, weekScore, trained, settle, rankOf, streak, exRank, uid, blank, clean, merge, nf, kgx, jumpCap, contactsOn, rnd };
   root.L = L;
   if (typeof module !== 'undefined' && module.exports) module.exports = L;
 })(typeof window !== 'undefined' ? window : globalThis);

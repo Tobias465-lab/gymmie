@@ -35,7 +35,7 @@ Schick einfach die Adresse weiter. Jede Person installiert die App genauso und l
 
 ## 4. Sicherung
 
-Profil, dann **Exportieren** speichert alles in einer Datei. **Importieren** lädt sie wieder, auch auf einem neuen Handy. Mach das etwa einmal im Monat: Wer die App oder die Browserdaten löscht, löscht auch das Training.
+Profil, **Daten sichern**, dann **Sicherung speichern** legt alles in einer Datei ab. **Sicherung laden** holt sie wieder, auch auf einem neuen Handy. Mach das etwa einmal im Monat: Wer die App oder die Browserdaten löscht, löscht auch das Training.
 
 ## 5. App oder Grafiken ändern
 
