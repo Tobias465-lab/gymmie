@@ -93,66 +93,78 @@
   const fromShare = d => { const o = {}; if (d && d.m) for (const k of Object.keys(d.m)) if (Object.hasOwn(MUSCLES, k)) o[k] = { s: d.m[k], i: rankI(d.m[k]), about: (d.a || []).includes(k) }; return o; };
 
   /* ---------- Zeichnung ----------
-     Eigene Figur, eine Hälfte in Punkten (x ab der Mitte, y), die andere wird gespiegelt. */
+     Eigene Figur, eine Hälfte in Punkten (x ab der Mitte, y), die andere wird gespiegelt. Haare gehen über beide Seiten. */
   const SKIN = [
-    '-4,20 10,20 14.2,25 11,37 5,44 -4,46',
-    '-4,38 8.5,38 9.5,49 13.5,56 28,62 40,67 47,77 50,92 50.5,108 54,124 58.5,142 59.5,160 59,176 62,188 61,203 56,209 51.5,204 51,190 51,177 46.5,160 41.5,142 39,124 37,108 35,118 31.5,138 30,154 33.5,170 38,188 39.5,210 37,234 31.5,256 30.5,270 33,288 31,308 25,328 23.5,340 29,349 27,354 13,354 12,342 13.5,328 11.5,308 11,288 12.5,270 11,252 7,228 3,204 1,193 -4,186'
+    '-4,60 10,62 12,78 22,86 38,90 52,94 60,102 63,118 56,132 52,146 48,166 43,186 44,204 48,222 40,236 -4,240',
+    '40,89 56,91 68,101 73,120 75,140 80,158 86,176 89,194 88,209 78,212 71,206 63,188 56,170 51,150 46,132 40,112',
+    '76,202 88,201 95,212 97,226 93,238 85,243 78,238 75,222', '80,208 73,216 69,228 71,235 76,234 81,224',
+    '-3,222 20,210 44,206 52,230 53,258 49,286 44,306 44,320 49,338 47,356 40,374 38,384 46,393 44,399 19,399 16,390 18,370 13,350 14,332 16,316 13,296 6,270 -2,246'
   ];
+  const FOREARM = ['59,167 66,165 72,177 77,192 79,205 74,205 66,190', '69,163 77,160 83,176 86,192 86,204 82,205 79,190 75,176'];
   const FRONT = {
-    neck: ['7,53 10,55 14,58.5 25,62.3 15,63.5 6,63'],
-    chest: ['1.5,68 11,65.5 23,67 31,74 34,84 31.5,93 22,98.5 11,97.5 1.5,93'],
-    fdelt: ['26,65 34,65.5 40,71 42,82 40.5,95 37,92 36.5,82 32.5,72'],
-    sdelt: ['39,67 45,73 48.5,83 48.5,95 45,102 42.5,97 44,84 42.5,74'],
-    biceps: ['39,99 43,103 47,102 49,112 50,124 46.5,131 42,125 39.5,112'],
-    forearms: ['43,133 47,135 50,129 54,133 57,148 57.5,164 55,173 53,161 49,146', '43.5,140 47.5,148 51.5,162 53,174 51.5,174 47,159'],
-    core: ['1.5,99 9,101 11,107 10,113 1.5,113', '1.5,115.5 10.5,115.5 11,127 1.5,128', '1.5,130.5 11,129.5 11,142.5 1.5,143.5', '1.5,147.5 11,146.5 12,158 9,172 4,183 1.5,185'],
-    obliq: ['15,104 24,102.5 32.5,97.5 32.5,108 24,111 15,115', '14,119 23,115 32,112 30,125 22,128 14,133', '14,137 22,132 29.5,129 28,144 28,153 21,161 15,167 14.5,152'],
-    quads: ['17,182 25,182 28.5,200 28,222 24,244 19.5,244 16,222 15,200', '31,179 36,192 37.5,212 35,234 30,253 26.5,252 28,240 31,222 31.5,200', '13.5,214 17,232 20.5,247 20,257 15,258 12.5,248 11,232'],
-    adds: ['3,193 13,184 14,196 13.5,210 10.5,226 7,214'],
-    calves: ['12,284 15,280 17,294 17,310 15,322 13,308', '31,280 31.5,292 29.5,308 25.5,322 26,304 28,290']
+    neck: ['10,72 13,82 22,88 34,91 17,93 7,90 5,80'],
+    chest: ['1.5,97 15,93 32,95 43,104 47,115 32,113 14,108 1.5,106', '1.5,108.5 14,110.5 32,115.5 47,117.5 45,128 34,136 19,135 6,130 1.5,125'],
+    fdelt: ['35,91.5 46,93 54,101 57,112 52,122 48.5,113 44,102'],
+    sdelt: ['49.5,92.5 60,96 68,106 71,120 66,131 60,127 59.5,112 56,101'],
+    biceps: ['50,126 57,118 60,130 64,146 66,159 59,163 54,149', '62.5,132 70,126 73,141 75.5,156 68.5,161 65.5,147'],
+    forearms: FOREARM,
+    core: ['1.5,131 10,135 17,140 17,148 1.5,148', '1.5,150.5 18,150.5 19,163 1.5,163', '1.5,165.5 19,165.5 19,179 1.5,179', '1.5,181.5 19,181.5 19,196 13,212 6,222 1.5,224'],
+    obliq: ['20,139 34,139 46,131 47,141 40,148 20,148', '21,150.5 40,150.5 46,146 44,162 37,171 21.5,169', '21.5,172 37,174 41,182 40,197 31,208 19,215 17,211 21.5,196'],
+    quads: ['43,220 49,234 50,258 46,282 40,296 38.5,276 42,250', '27,221 40,214 42,232 39.5,262 35,290 29,292 23,268 21,244', '18.5,252 23,274 28,295 27,306 20,307 16,291 14,272'],
+    adds: ['3,236 24,219 18.5,238 16,264 12,274 7,257'],
+    calves: ['16,324 21,321 25,338 24,358 19,366 15,348', '43,324 47,340 44,356 37,369 36,350 39,336']
   };
   const BACK = {
-    neck: ['1,40 8,42 9.5,51 15,58 29,63 18,68 8,69 1,67'],
-    rdelt: ['31,65 40,68 43,76 42,86 36,84 27,77 25,70'],
-    sdelt: ['42.5,70 47.5,79 49,94 45,102 43.5,92 45,80'],
-    cuff: ['23,79 34,85.5 38,90 34,97 25,96 18.5,89'],
-    upback: ['1,70 10,71.5 21,70 22,76 16,88 11,102 5,114 1,120'],
-    lats: ['17,92 24,98.5 34,99.5 36,108 33,124 28,138 20,146 11,136 7,120 12,106'],
-    lowback: ['1,124 5,120 9,136 17,148 16,158 8,164 1,168'],
-    triceps: ['39,99 44,105 45,120 43.5,130 40.5,122 38,109', '46,104 49.5,100 50.5,112 52.5,126 50,133 46,130 47.5,117'],
-    forearms: ['42.5,137 48,136 51,146 53.5,160 54,174 52,174 47.5,160', '50.5,136 54,131 57.5,146 58,162 57,174 55.5,162 53.5,148'],
-    glutes: ['1.5,172 9,167 19,161 29,163 35,176 36,192 28,203 13,204 1.5,198'],
-    adds: ['3,206 9,208 11.5,222 11,236 7,224'],
-    hams: ['12,208 20,207 22,222 21,240 17.5,258 14,256 13.5,238', '23,207 34,201 37,212 35,232 29.5,254 24,260 23,244 25,224'],
-    calves: ['13,274 20,270 21,284 20.5,302 16.5,312 12.5,300 11.5,286', '22.5,270 29.5,274 32,288 30,304 25,313 22.5,302']
+    neck: ['1.5,66 9,68 12,80 23,88 42,91.5 28,97 12,98 1.5,96'],
+    upback: ['1.5,99 13,100.5 29,99.5 26,112 17,130 8,148 1.5,157'],
+    rdelt: ['35,96 50,93.5 57,104 56,116 45,113.5 32,102'],
+    sdelt: ['53,93 62,98 69,109 71,121 66,131 60,123 59.5,106'],
+    cuff: ['31,104 43,115.5 53,119 48,127 36,129.5 21,124.5 27,114'],
+    lats: ['19.5,127 34,132 50,129 50,143 46,161 38,177 26,185 14,168 10,150'],
+    lowback: ['1.5,162 8,152 13,171 24,188 22,203 11,209 1.5,212'],
+    triceps: ['50,127 57,122 61.5,138 64,152 60,161 54,149', '60,128 70,125 74,142 75.5,155 68,160 65.5,146'],
+    forearms: FOREARM,
+    glutes: ['1.5,215 12,212 26,205 41,206 50,224 49,241 37,252 16,254 1.5,246'],
+    adds: ['3,250 14,257 15,273 11,276 6,266'],
+    hams: ['17,257 30,256 31,276 29,300 23,308 17,291', '33,255.5 49,245 50,264 46,288 40,306 33,304 32.5,280'],
+    calves: ['15,320 29,313 30.5,334 28,355 21,360 14,344', '32,313 44,319 48,338 43,356 35,362 32.5,340']
   };
+  const HAIR = ['-25,41 -28,28 -23,14 -9,6 9,5 23,12 28,26 25,41 22,33 14,24 4,20 -4,26 -16,28 -22,33', '-25,38 -27,23 -17,9 0,4 17,9 27,23 25,38 22,52 13,60 0,62 -13,60 -22,52'];
   const nr = v => +v.toFixed(1);
   // Weiche geschlossene Linie durch die Punkte (Catmull-Rom). side: 1 rechts, -1 gespiegelt
   const path = (txt, cx, side, t = .16) => { const p = txt.split(' ').map(s => { const [x, y] = s.split(',').map(Number); return [cx + side * x, y]; }), n = p.length; let d = `M${nr(p[0][0])} ${nr(p[0][1])}`; for (let i = 0; i < n; i++) { const a = p[(i + n - 1) % n], b = p[i], c = p[(i + 1) % n], e = p[(i + 2) % n]; d += `C${nr(b[0] + (c[0] - a[0]) * t)} ${nr(b[1] + (c[1] - a[1]) * t)} ${nr(c[0] - (e[0] - b[0]) * t)} ${nr(c[1] - (e[1] - b[1]) * t)} ${nr(c[0])} ${nr(c[1])}`; } return d + 'Z'; };
-  const both = (l, cx, t) => l.map(s => path(s, cx, 1, t) + path(s, cx, -1, t)).join('');
-  const SHAPES = [[70, FRONT], [210, BACK]].map(([cx, set]) => ({ cx, skin: `<ellipse class="skin" cx="${cx}" cy="22.5" rx="14.6" ry="19.5"/>` + SKIN.flatMap(s => [path(s, cx, 1), path(s, cx, -1)]).map(d => `<path class="skin" d="${d}"/>`).join(''), parts: Object.entries(set).map(([m, l]) => [m, both(l, cx)]) }));
+  const both = l => l.map(s => path(s, 0, 1) + path(s, 0, -1)).join('');
+  const SHAPES = [FRONT, BACK].map((set, i) => ({
+    skin: SKIN.flatMap(s => [path(s, 0, 1), path(s, 0, -1)]).map(d => `<path d="${d}"/>`).join('') + '<ellipse cy="40" rx="23" ry="28"/><ellipse cx="-24" cy="44" rx="4.5" ry="7"/><ellipse cx="24" cy="44" rx="4.5" ry="7"/>',
+    hair: `<path class="hair" d="${path(HAIR[i], 0, 1)}"/>`, parts: Object.entries(set).map(([m, l]) => [m, both(l)])
+  }));
 
   let no = 0;
-  /* map: { Muskel: { i, about } }. act: Muskeln antippbar */
-  function figure(map, act, esc) {
-    const id = 'kf' + ++no, tone = m => { const x = map[m]; return !x ? 'var(--kf0)' : x.about ? `url(#${id}s${x.i})` : `var(--r${x.i})`; };
+  /* map: { Muskel: { i, about } }. sides: 0 vorne, 1 hinten. act: Muskeln antippbar */
+  function figure(map, sides, act, esc) {
+    const id = 'kf' + ++no, tone = m => { const x = map[m]; return !x ? 'var(--kf0)' : `url(#${id}${x.about ? 's' : 'g'}${x.i})`; }, W = act ? 320 : 212;
     // Geschätzte Ränge sind gestreift.
-    const defs = [...new Set(Object.values(map).filter(x => x.about).map(x => x.i))].map(i => `<pattern id="${id}s${i}" width="4" height="4" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="4" height="4" fill="var(--kf0)"/><rect width="2.2" height="4" fill="var(--r${i})"/></pattern>`).join('');
-    return `<svg class="kf" viewBox="0 0 280 358" ${act ? 'role="group" aria-label="Körper von vorne und hinten"' : 'aria-hidden="true"'}><defs>${defs}</defs>${SHAPES.map(f => `${f.skin}${f.parts.map(([m, d]) => `<path class="mu" d="${d}" style="fill:${tone(m)}" ${act ? `data-a="kmus" data-v="${m}"` : ''}><title>${esc(MUSCLES[m])}${map[m] ? ', ' + RANKS[map[m].i].name : ''}</title></path>`).join('')}`).join('')}</svg>`;
+    const defs = [...new Set(Object.values(map).map(x => x.i))].map(i => `<linearGradient id="${id}g${i}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" style="stop-color:color-mix(in srgb,var(--r${i}) 84%,#fff)"/><stop offset="1" style="stop-color:color-mix(in srgb,var(--r${i}) 82%,#000)"/></linearGradient><pattern id="${id}s${i}" width="5" height="5" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="5" height="5" fill="var(--kf0)"/><rect width="3" height="5" fill="var(--r${i})"/></pattern>`).join('');
+    return `<svg class="kf" viewBox="0 0 ${W * sides.length} 404" ${act ? `role="group" aria-label="Körper von ${sides[0] ? 'hinten' : 'vorne'}"` : 'aria-hidden="true"'}><defs>${defs}</defs>${sides.map((k, n) => { const f = SHAPES[k]; return `<g transform="translate(${W * (n + .5)} 0)"><g class="skin">${f.skin}</g>${f.parts.map(([m, d]) => `<path class="mu" d="${d}" style="fill:${tone(m)}" ${act ? `data-a="kmus" data-v="${m}"` : ''}><title>${esc(MUSCLES[m])}${map[m] ? ', ' + RANKS[map[m].i].name : ''}</title></path>`).join('')}${f.hair}</g>`; }).join('')}</svg>`;
   }
 
   /* ---------- Ansichten ---------- */
   function create(c) {
     const { esc, nf, head, row, menu, fold, openSheet, closeSheet, rankImg, today, state, save, render, toast, $, ex } = c;
-    let who = null;
+    let who = null, side = 0;
     const mine = () => muscles(state(), today());
     const friends = () => c.friends(), sharing = () => friends().filter(f => f.data && f.data.muscles);
     const names = l => l.map(m => MUSCLES[m]).join(', ');
     const rankTxt = r => r ? (r.about ? 'etwa ' : '') + RANKS[r.i].name : 'Keine Daten';
     const needsMe = () => { const p = state().profile; return !p.sex || !p.born; };
 
-    const card = () => { const m = mine(), n = Object.keys(m).length, b = balance(m); return `<button class="card kcard" data-a="tab" data-v="koerper"><span class="grow"><b>Dein Körper</b><span class="small mute">${!n ? 'Dein Rang für jeden Muskel. Es fehlen noch Sätze.' : b && b.up.length ? 'Am stärksten: ' + MUSCLES[b.up[0]] + (b.down.length ? '<br>Am schwächsten: ' + MUSCLES[b.down[0]] : '') : 'Dein Rang für jeden Muskel'}</span></span>${figure(m, false, esc)}</button>`; };
+    const card = () => { const m = mine(), n = Object.keys(m).length, b = balance(m); return `<button class="kcard" data-a="tab" data-v="koerper"><span class="grow"><b>Dein Körper</b><span class="small mute">${!n ? 'Dein Rang für jeden Muskel. Es fehlen noch Sätze.' : b && b.up.length ? 'Am stärksten: ' + MUSCLES[b.up[0]] + (b.down.length ? '<br>Am schwächsten: ' + MUSCLES[b.down[0]] : '') : 'Dein Rang für jeden Muskel'}</span></span>${figure(m, [0, 1], false, esc)}</button>`; };
 
+    /* Kärtchen neben der Figur: oben die stärksten, unten die schwächsten Muskeln dieser Seite */
+    const tags = map => {
+      const l = Object.keys([FRONT, BACK][side]).filter(m => map[m] && !map[m].only && !L.HELP.has(m)).sort((a, b) => map[b].s - map[a].s), n = l.length, pick = n > 3 ? [l[0], l[1], l[n - 1], l[n - 2]] : l;
+      return pick.map((m, i) => `<button class="ktag k${i}" data-a="kmus" data-v="${m}"><span><span>${MUSCLES[m]}</span><b style="color:var(--r${map[m].i})">${RANKS[map[m].i].name}</b></span><img src="${rankImg(map[m].i)}" alt=""></button>`).join('');
+    };
     function view() {
       const fr = sharing(), f = who && fr.find(x => x.id === who), my = mine(), map = f ? fromShare(f.data.muscles) : my, b = balance(map); if (!f) who = null;
       const legend = [...RANKS.keys()].map(i => `<span><i style="background:var(--r${i})"></i>${RANKS[i].name}</span>`).join('') + (Object.values(map).some(x => x.about) ? '<span><i class="str"></i>Geschätzt</span>' : '') + '<span><i style="background:var(--kf0)"></i>Keine Daten</span>';
@@ -163,7 +175,7 @@
         return `<h2>Du und ${esc(f.name)}</h2><p class="mute">${up || dn ? `Du bist bei ${up} ${up === 1 ? 'Muskel' : 'Muskeln'} vorne, ${esc(f.name)} bei ${dn}.` : l.some(m => my[m] && map[m]) ? 'Ihr habt überall denselben Rang.' : 'Ihr habt noch keinen Muskel gemeinsam eingetragen.'}</p><div class="card" style="margin-top:10px"><table class="kcmp"><tr><th>Muskel</th><th>Du</th><th>${esc(f.name)}</th></tr>${l.map(m => `<tr><td>${MUSCLES[m]}</td>${cell(my[m], map[m])}${cell(map[m], my[m])}</tr>`).join('')}</table></div>`; };
       return `<div class="top"><button class="x" data-a="tab" data-v="fortschritt" aria-label="Zurück zum Fortschritt">‹</button><h1 class="grow">${f ? esc(f.name) : 'Dein Körper'}</h1></div>
         ${fr.length ? `<div class="chips" style="margin-bottom:12px"><button data-a="kwho" data-v="" aria-pressed="${!f}">Du</button>${fr.map(x => `<button data-a="kwho" data-v="${esc(x.id)}" aria-pressed="${f === x}">${esc(x.name)}</button>`).join('')}</div>` : ''}
-        <div class="card">${figure(map, !f, esc)}<div class="kleg">${legend}</div></div>
+        <div class="kstage">${figure(map, [side], true, esc)}${tags(map)}<div class="kside">${['Vorne', 'Hinten'].map((n, i) => `<button data-a="kside" data-v="${i}" aria-pressed="${side === i}">${n}</button>`).join('')}</div><div class="kleg">${legend}</div></div>
         ${f ? '' : known.length ? '' : '<p style="margin:12px 2px">Trag bei einer Kraftübung einen Satz ein, dann bekommt der Muskel Farbe. Tippe auf einen Muskel, um passende Übungen zu sehen.</p>'}
         ${b && (b.up.length || b.down.length) ? `<div class="stats two" style="margin-top:10px"><div><span>${f ? 'Stärker' : 'Stärker als dein Schnitt'}</span><p>${names(b.up) || 'Keiner'}</p></div><div><span>Schwächer</span><p>${names(b.down) || 'Keiner'}</p></div></div>` : known.length && !f ? `<p class="small mute" style="margin:10px 2px">${b ? 'Deine Muskeln sind ziemlich gleich stark.' : 'Ab 4 Muskeln siehst du hier, wo du stärker und schwächer bist.'}</p>` : ''}
         ${f ? cmp() : `<div style="margin-top:10px">${needsMe() ? menu([row('kme', '', 'Geschlecht und Geburtsjahr', 'Ergänzen', false, 'Dann passen die Stufen besser zu dir')]) : ''}
@@ -197,7 +209,7 @@
 
     document.addEventListener('change', e => { const v = e.target.dataset && e.target.dataset.kper; if (!v) return; const [id, m] = v.split('|'), x = ex(id); if (!x) return; x.per = e.target.value; if (save()) { render(); musSheet(m); } });
     const actions = {
-      kmus: musSheet, kme: meSheet, kwho: v => { who = v || null; render(); }, kfriend: v => { who = v; closeSheet(); c.open(); },
+      kmus: musSheet, kme: meSheet, kside: v => { side = Number(v); render(); }, kwho: v => { who = v || null; render(); }, kfriend: v => { who = v; closeSheet(); c.open(); },
       kmesave: () => {
         const b = $('#k-born').value.trim(), y = Number(today().slice(0, 4)), n = b === '' ? null : Number(b);
         if (n != null && !(Number.isInteger(n) && n >= y - 100 && n <= y - 10)) { const e = $('#k-err'); e.textContent = 'Trag das Geburtsjahr mit 4 Ziffern ein, zum Beispiel ' + (y - 20) + '.'; e.hidden = false; return; }
