@@ -1,7 +1,7 @@
-const VERSION = 17; // Bei jeder Änderung an der App um 1 erhöhen, sonst behalten Handys die alte Fassung.
+const VERSION = 18; // Bei jeder Änderung an der App um 1 erhöhen, sonst behalten Handys die alte Fassung.
 const PREFIX = 'gymmie-app-';
 const CACHE = PREFIX + VERSION;
-const FILES = ['./', 'style.css', 'logic.js', 'data.js', 'social.js', 'app.js', 'manifest.webmanifest',
+const FILES = ['./', 'style.css', 'logic.js', 'data.js', 'social.js', 'food.js', 'app.js', 'manifest.webmanifest',
   'barlow-600.woff2', 'barlow-700.woff2', 'icon-192.png', 'icon-512.png', 'icon-maskable-512.png', 'apple-touch-icon.png',
   'rang-1-bronze.png', 'rang-2-silber.png', 'rang-3-gold.png', 'rang-4-platin.png', 'rang-5-diamant.png', 'rang-6-master.png', 'rang-7-gymmie.png'];
 

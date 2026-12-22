@@ -632,8 +632,8 @@
       return { name: str(d.name, 40), goal: typeof d.goal === 'string' && Object.hasOwn(GOALS, d.goal) && d.goal !== 'jump' ? d.goal : null, items: pick(d.items), vb: !!d.vb, sport: isSport(d.sport) ? d.sport : d.vb ? 'volleyball' : null, opt: pick(d.opt), emom: Number.isInteger(d.emom) ? num(d.emom, 1, 20) : null };
     };
     if (Array.isArray(raw.plan) && raw.plan.length === 7) o.plan = raw.plan.map(cleanDay);
-    /* Mahlzeit: p Gramm Protein, k Kalorien für eine Portion */
-    const cleanFood = f => { const p = f && typeof f === 'object' ? num(f.p, 0, 300) : null, name = f && str(f.name, 60); return p == null || !name ? null : { name, p, k: num(f.k, 0, 5000) }; };
+    /* Essen für eine Portion: p Protein, k Kalorien, c Kohlenhydrate, f Fett, b Ballaststoffe, v Obst und Gemüse, alles in g. m: Frühstück, Mittag, Abend, Snack */
+    const cleanFood = f => { const p = f && typeof f === 'object' ? num(f.p, 0, 300) : null, name = f && str(f.name, 60); if (p == null || !name) return null; const o = { name, p, k: num(f.k, 0, 5000) }; for (const [k, m] of [['c', 1000], ['f', 500], ['b', 200], ['v', 5000]]) { const n = num(f[k], 0, m); if (n != null) o[k] = n; } if (['f', 'm', 'a', 's'].includes(f.m)) o.m = f.m; return o; };
     if (Array.isArray(raw.foods)) { const ids = new Set(); for (const f of raw.foods.slice(0, 300)) { const c = cleanFood(f), id = f && f.id; if (!c || typeof id !== 'string' || !/^[\w-]{1,60}$/.test(id) || ids.has(id)) { dropped++; continue; } ids.add(id); o.foods.push({ id, ...c }); } }
     if (raw.days && typeof raw.days === 'object') for (const k of Object.keys(raw.days)) {
       const d = raw.days[k]; if (!isDate(k) || !d || typeof d !== 'object') { dropped++; continue; }
