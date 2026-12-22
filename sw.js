@@ -6,7 +6,7 @@ const FILES = ['./', 'style.css', 'logic.js', 'data.js', 'koerper.js', 'social.j
   'rang-1-bronze.png', 'rang-2-silber.png', 'rang-3-gold.png', 'rang-4-platin.png', 'rang-5-diamant.png', 'rang-6-master.png', 'rang-7-gymmie.png'];
 
 // Prüfsummen, erzeugt mit: node server/pruefsummen.mjs
-const HASH = { './': 'dceed83073d29c82', 'style.css': 'fb90167586507007', 'logic.js': '440c40f7d1cfe8fc', 'data.js': 'e21f943e9a77aae2', 'koerper.js': 'a4b52386fe93980d', 'social.js': 'f1303678ae6d2196', 'food.js': '175bf7d8cdf7afcf', 'lebensmittel.js': 'e620bfd5a0430f88', 'app.js': '5e58b930cd426f02' };
+const HASH = { './': 'dceed83073d29c82', 'style.css': '8b4c3e77db219951', 'logic.js': '440c40f7d1cfe8fc', 'data.js': 'e21f943e9a77aae2', 'koerper.js': 'a4b52386fe93980d', 'social.js': 'f1303678ae6d2196', 'food.js': '175bf7d8cdf7afcf', 'lebensmittel.js': 'e620bfd5a0430f88', 'app.js': '5e58b930cd426f02' };
 
 self.addEventListener('install', e => e.waitUntil(
   // Die Versionsnummer in der Adresse umgeht alte Kopien im Zwischenspeicher des Servers.
