@@ -17,9 +17,9 @@
   // Grenzen, die der Nutzer im Editor nicht unter- bzw. überschreiten darf
   const REP_LIMITS = { strength: [1, 8], hyper: [5, 30], endurance: [15, 50], power: [1, 6], jump: [1, 15] };
   const MUSCLES = {
-    chest: 'Brust', lats: 'Breiter Rücken', upback: 'Oberer Rücken', fdelt: 'Vordere Schulter', sdelt: 'Seitliche Schulter',
-    rdelt: 'Hintere Schulter', triceps: 'Trizeps', biceps: 'Bizeps', forearms: 'Unterarme', quads: 'Vorderer Oberschenkel', hams: 'Hinterer Oberschenkel',
-    glutes: 'Gesäß', adds: 'Innenschenkel', calves: 'Waden', core: 'Rumpf', neck: 'Nacken'
+    chest: 'Brust', lats: 'Lat', upback: 'Oberer Rücken', lowback: 'Unterer Rücken', neck: 'Nacken', fdelt: 'Vordere Schulter', sdelt: 'Seitliche Schulter',
+    rdelt: 'Hintere Schulter', cuff: 'Rotatorenmanschette', biceps: 'Bizeps', triceps: 'Trizeps', forearms: 'Unterarme', quads: 'Quadrizeps', hams: 'Beinbeuger',
+    glutes: 'Gesäß', adds: 'Adduktoren', calves: 'Waden', core: 'Gerader Bauch', obliq: 'Seitlicher Bauch'
   };
   /* Sportarten. jump: das Spiel selbst zählt als Sprungbelastung. */
   const SPORTS = {
@@ -30,8 +30,22 @@
   const gameSport = g => isSport(g.sport) ? g.sport : 'volleyball';
   /* Übungen, die man ohne Zusatzgewicht beginnt und zuerst über Wiederholungen steigert */
   const BODY = new Set(['legraise', 'nordic', 'copen']), isBody = e => BODY.has(e.lib);
-  /* Kleine Hilfsmuskeln, für die das 10-Sätze-Ziel nicht gedacht ist */
-  const HELP = new Set(['adds', 'neck']);
+  /* Kleine oder nur stützende Muskeln: Für sie gilt das Ziel von 10 Sätzen pro Woche nicht. */
+  const HELP = new Set(['adds', 'neck', 'lowback', 'cuff', 'obliq']);
+  /* Zuordnung bis Version 18 (Haupt- und Hilfsmuskeln) und die genauere danach. Wer eine Übung selbst geändert hat, behält seine Fassung. */
+  const REMAP = {
+    squat: ['quads+glutes', 'core', ['quads', 'glutes'], ['adds', 'lowback']],
+    rdl: ['hams+glutes', 'upback', ['hams', 'glutes'], ['lowback']],
+    pushup: ['chest', 'triceps+fdelt+core', ['chest'], ['triceps', 'fdelt']],
+    extrot: ['rdelt', '', ['cuff'], ['rdelt']],
+    facepull: ['rdelt', 'upback', ['rdelt'], ['upback', 'cuff']],
+    hangclean: ['glutes+hams', 'quads+upback', ['glutes', 'hams'], ['quads', 'upback', 'neck', 'lowback']],
+    landmine: ['fdelt', 'chest+triceps+core', ['fdelt'], ['chest', 'triceps']],
+    trapbar: ['glutes+quads', 'hams+upback', ['glutes', 'quads'], ['hams', 'lowback', 'upback']],
+    copen: ['adds', 'core', ['adds'], ['obliq']],
+    pallof: ['core', '', ['obliq'], ['core']],
+    mbrot: ['core', 'glutes', ['obliq'], ['core', 'glutes']]
+  };
   const WEEK_SETS = 10, WEEK_DAYS = 2;
   const isQuality = g => g === 'power' || g === 'jump';
 
@@ -605,9 +619,11 @@
       const mus = e && Array.isArray(e.muscles) ? e.muscles.filter(m => Object.hasOwn(MUSCLES, m)) : [];
       if (!id || !name || ids.has(id) || !Object.hasOwn(GOALS, e.goal) || !mus.length) { dropped++; continue; }
       ids.add(id);
+      const re = Object.hasOwn(REMAP, e.lib || '') ? REMAP[e.lib] : null, sec = Array.isArray(e.secondary) ? e.secondary : [];
+      if (re && mus.join('+') === re[0] && sec.join('+') === re[1]) { mus.splice(0, mus.length, ...re[2]); sec.splice(0, sec.length, ...re[3]); }
       const [lo, hi] = REP_LIMITS[e.goal];
       o.exercises.push({
-        id, name, goal: e.goal, muscles: mus, secondary: (Array.isArray(e.secondary) ? e.secondary : []).filter(m => Object.hasOwn(MUSCLES, m) && !mus.includes(m)),
+        id, name, goal: e.goal, muscles: mus, secondary: sec.filter(m => Object.hasOwn(MUSCLES, m) && !mus.includes(m)),
         bwPct: num(e.bwPct, 0, 100) || 0, step: num(e.step, 0.25, 50) || 2.5,
         baseline: (Array.isArray(e.baseline) ? e.baseline : []).filter(b => b && num(b.weight, -300, 1000) != null && num(b.reps, 1, 100)).slice(0, 5).map(b => ({ weight: b.weight, reps: b.reps, repsMax: num(b.repsMax, b.reps, 100), rir: num(b.rir, 0, 10) || 0 })),
         baselineDate: isDate(e.baselineDate) ? e.baselineDate : null,
@@ -666,7 +682,7 @@
     return o;
   };
 
-  const L = { SPORTS, gameSport, sportsOf, setSports, DAYS, wd, eff, goalOf, restDay, isRest, full, dayPlan, dayItems, emomItems, isBody, emomSets, trainState, proteinGoal, goals, okList, sync, dayStreak, planHints, GOALS, REP_LIMITS, MUSCLES, WEEK_SETS, WEEK_DAYS, RANKS, RP, isQuality, dstr, pdate, addDays, diffDays, weekStart, isDate, factor, maxReps, bwAt, share, setLoad, setE1, setsOf, sessionsOf, estimate, cfg, plan, status, queue, weekMuscles, weekSets, series, stalled, points, WP, weekScore, trained, settle, rankOf, streak, exRank, uid, blank, clean, merge, nf, kgx, jumpCap, contactsOn, rnd };
+  const L = { SPORTS, gameSport, sportsOf, setSports, DAYS, wd, eff, goalOf, restDay, isRest, full, dayPlan, dayItems, emomItems, isBody, emomSets, trainState, proteinGoal, goals, okList, sync, dayStreak, planHints, GOALS, REP_LIMITS, MUSCLES, HELP, WEEK_SETS, WEEK_DAYS, RANKS, RP, isQuality, dstr, pdate, addDays, diffDays, weekStart, isDate, factor, maxReps, bwAt, share, setLoad, setE1, setsOf, sessionsOf, estimate, cfg, plan, status, queue, weekMuscles, weekSets, series, stalled, points, WP, weekScore, trained, settle, rankOf, streak, exRank, uid, blank, clean, merge, nf, kgx, jumpCap, contactsOn, rnd };
   root.L = L;
   if (typeof module !== 'undefined' && module.exports) module.exports = L;
 })(typeof window !== 'undefined' ? window : globalThis);
