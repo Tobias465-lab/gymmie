@@ -136,3 +136,4 @@ nav button{position:relative}nav .dot{position:absolute;top:8px;left:calc(50% + 
 .chips.tight>*{flex:1 1 auto;padding:8px 6px;font-size:15px;white-space:nowrap}
 .meter .row>span:last-child{white-space:nowrap}
 @media (max-width:350px){.chips.tight{gap:5px}.chips.tight>*{font-size:14px;padding:8px 3px}}
+.photo.mirror{transform:scaleX(-1)}

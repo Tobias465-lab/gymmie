@@ -135,7 +135,10 @@
         if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) throw new Error('none');
         const s = await navigator.mediaDevices.getUserMedia({ video: { facingMode: facing, width: { ideal: 1280 }, height: { ideal: 960 } }, audio: false });
         if (run !== camRun || !$('#ph-v')) return s.getTracks().forEach(t => t.stop());
-        cam = s; const v = $('#ph-v'); v.srcObject = s; v.onloadeddata = () => { const b = $('#ph-snap'); if (b) b.disabled = false; }; v.play().catch(() => {});
+        cam = s; const v = $('#ph-v'); v.srcObject = s;
+        // Frontkamera: Vorschau wie im Spiegel, sonst bewegt man sich scheinbar verkehrt. Das Foto selbst bleibt richtig herum.
+        const fm = s.getVideoTracks()[0].getSettings().facingMode || (matchMedia('(pointer:coarse)').matches ? facing : 'user');
+        v.classList.toggle('mirror', fm === 'user'); v.onloadeddata = () => { const b = $('#ph-snap'); if (b) b.disabled = false; }; v.play().catch(() => {});
       } catch (e) { if (run === camRun) showErr(e.name === 'NotAllowedError' ? 'Gymmie darf die Kamera nicht benutzen. Erlaub sie in den Einstellungen deines Handys oder Browsers.' : 'Die Kamera ist gerade nicht verfügbar.'); }
     }
     function snap() {
@@ -148,7 +151,7 @@
       let q = .75, d = c2.toDataURL('image/jpeg', q); while (d.length > 240000 && q > .25) d = c2.toDataURL('image/jpeg', q -= .1);
       camOff(); shot = { date: today(), img: d.split(',')[1] };
       const n = acc.me.friends.filter(f => typeof f.vis.photo === 'boolean' ? f.vis.photo : acc.me.vis.photo).length;
-      openSheet(head('Gym-Foto') + `<img class="photo" src="${d}" alt="Dein Foto"><p style="margin-top:12px">${n ? (n === 1 ? '1 Freund sieht' : n + ' Freunde sehen') + ' das Foto 7 Tage lang.' : acc.me.friends.length ? 'Du hast Fotos für alle Freunde ausgeblendet, niemand sieht es.' : 'Du hast noch keine Freunde hinzugefügt. Wer später dazukommt, sieht das Foto, solange es online ist.'}</p>${err}<button class="btn pri" style="margin-top:12px" data-a="psend">Hochladen</button><button class="btn" style="margin-top:10px" data-a="sphoto">Neu aufnehmen</button><p class="small mute" style="margin-top:12px">Nach 7 Tagen wird es am Server gelöscht, in den Sicherungen des Anbieters liegt es noch bis zu 7 Tage länger. Freunde können einen Screenshot machen.</p>`);
+      openSheet(head('Gym-Foto') + `<img class="photo" src="${d}" alt="Dein Foto"><p class="small mute" style="margin-top:8px">So sehen es deine Freunde. Schrift ist richtig herum lesbar.</p><p style="margin-top:12px">${n ? (n === 1 ? '1 Freund sieht' : n + ' Freunde sehen') + ' das Foto 7 Tage lang.' : acc.me.friends.length ? 'Du hast Fotos für alle Freunde ausgeblendet, niemand sieht es.' : 'Du hast noch keine Freunde hinzugefügt. Wer später dazukommt, sieht das Foto, solange es online ist.'}</p>${err}<button class="btn pri" style="margin-top:12px" data-a="psend">Hochladen</button><button class="btn" style="margin-top:10px" data-a="sphoto">Neu aufnehmen</button><p class="small mute" style="margin-top:12px">Nach 7 Tagen wird es am Server gelöscht, in den Sicherungen des Anbieters liegt es noch bis zu 7 Tage länger. Freunde können einen Screenshot machen.</p>`);
     }
     const photoBtn = () => { const r = state().days[today()]; return !acc ? '' : r && r.foto ? '<button class="btn" style="margin-top:10px" data-a="tab" data-v="freunde">Gym-Foto ist online ✓</button>' : '<button class="btn" style="margin-top:10px" data-a="sphoto">Gym-Foto für Freunde machen</button>'; };
     function vFreunde() {
