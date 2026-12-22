@@ -159,6 +159,7 @@
       <section class="hero">${goalBadge(e.goal)}<h1>${esc(e.name)}</h1><p class="mute">${over ? 'Geplante Sätze erledigt' : p.sets > 0 ? 'Satz ' + (p.doneSets + 1) + ' von ' + p.sets : 'Für heute genug Sprünge'}</p>
       <p class="aim">${p.needStart ? 'Erster Satz' : ((jump || p.kind === 'body') && !p.ext ? '' : esc(p.extText) + ' × ') + p.reps + (jump ? ' maximal' : p.kind === 'body' && !p.ext ? ' ohne Zusatzgewicht' : '')}</p>
       <p>${p.needStart ? esc(p.why[0]) : p.rir != null ? p.rir + ' Wiederholungen in Reserve lassen' : e.goal === 'power' ? 'So schnell wie möglich nach oben' : 'Jeder Sprung so hoch wie möglich'}</p>
+      ${lastTime(e, p)}
       ${bw && !jump && (p.needStart || f.help) ? '<div style="margin-top:14px">' + helpBtns + '</div>' : ''}
       ${jump ? `<div class="fields">${numField('f-r', 'Anzahl', f.r, 1)}${numField('f-h', 'Höhe in cm (optional)', f.h, 1)}</div>`
         : `<div class="fields">${numField('f-w', bw ? (f.help ? 'Hilfe in kg' : 'Zusatz in kg') : 'Gewicht in kg', f.w, c.step)}${numField('f-r', 'Wiederholungen', f.r, 1)}</div>`}
@@ -171,10 +172,27 @@
       <details id="f-more" ${f.more ? 'open' : ''}><summary>Mehr zu diesem Satz</summary>
         ${bw && !jump && !(p.needStart || f.help) ? helpBtns : ''}
         <label class="check"><input type="checkbox" id="f-warm" ${f.warm ? 'checked' : ''}>Aufwärmsatz (zählt nicht)</label>
+        ${jump || p.quality || !ex(e.id) || ex(e.id).goal !== e.goal ? '' : `<button class="txt" data-a="limit">Neues Gewicht ab ${c.repMax} Wiederholungen ändern</button>`}
         <div class="small stack">${p.needStart ? '' : p.why.map(w => `<p>${esc(w)}</p>`).join('')}${pct ? `<p class="mute">${pct}</p>` : ''}${L.stalled(st, e) ? '<p>Seit 4 Einheiten kein neuer Bestwert. Prüf Schlaf, Essen und Pausen oder mach eine leichtere Woche. Das ist eine Faustregel.</p>' : ''}${e.note ? `<p>Notiz: ${esc(e.note)}</p>` : ''}${warmup(e, p)}</div></details>
       </section>
       ${its.some(i => i.ex.id !== e.id) ? '<div style="margin-top:14px">' + fold('w-list', 'Andere Übungen', its.filter(i => i.ex.id !== e.id && !i.done && !i.opt).length + ' offen', menu(its.filter(i => i.ex.id !== e.id).map(i => row('go', i.ex.id, i.ex.name, i.done ? '✓' : target(i))))) + '</div>' : ''}`;
   }
+  /* Letztes Mal: antippen statt tippen. Der Verlauf steht so da, wie man ihn auf einen Zettel schreibt: 40 kg × 8, +1, +1. */
+  const short = (e, w, r) => { const k = L.kgx(e, w); return e.goal === 'jump' || (!w && !/^0 kg$/.test(k)) ? r + (e.goal === 'jump' ? r === 1 ? ' Sprung' : ' Sprünge' : ' Wdh.') : k + ' × ' + r; }, stepTxt = d => d > 0 ? '+' + d : d < 0 ? '−' + -d : '=';
+  function lastTime(e, p) {
+    const x = L.recall(st, e, today(), p.doneSets, p); if (!x) return '';
+    const s = x.ref, btn = (w, r, t, cls) => `<button data-a="quick" data-v="${w}|${r}" class="${cls || ''}">${t}</button>`;
+    const log = x.groups.slice(-3).map(g => `<span><b>${esc(short(e, g.w, g.d.length > 6 ? g.end - g.d.slice(-6).reduce((a, b) => a + b, 0) : g.r))}</b>${g.d.slice(-6).map(d => ` <i>${stepTxt(d)}</i>`).join('')}</span>`).join('');
+    return `<div class="last"><p><span class="mute">${x.now ? 'Heute' : 'Letztes Mal'}, Satz ${x.n}:</span> <b>${esc(short(e, s.weight, s.reps))}</b>${s.rir != null ? ` <span class="mute small">Reserve ${s.rir >= 5 ? '5+' : s.rir}</span>` : ''}</p>
+      <div class="chips eq">${[-1, 0, 1, 2].filter(d => s.reps + d > 0).map(d => btn(s.weight, s.reps + d, d ? stepTxt(d) : 'Gleich')).join('')}</div>
+      ${x.next ? `<div class="chips eq" style="margin-top:8px">${btn(x.next.w, x.next.r, `Neues Gewicht: ${esc(short(e, x.next.w, x.next.r))}`, 'new')}</div>` : ''}
+      ${x.groups.length > 1 || (x.groups[0] && x.groups[0].d.length) ? `<p class="log"><span class="mute">Verlauf</span>${log}</p>` : ''}</div>`;
+  }
+  // Markiert den Knopf, der zu den Feldern passt
+  const markQuick = () => { const w = $('#f-w'), r = $('#f-r'), h = ui.form && ui.form.help ? -1 : 1; if (r) document.querySelectorAll('[data-a=quick]').forEach(b => { const [a, c] = b.dataset.v.split('|').map(Number); b.setAttribute('aria-pressed', (!w || parse(w.value) * h === a) && parse(r.value) === c); }); };
+  document.addEventListener('input', e => { if (e.target.id === 'f-w' || e.target.id === 'f-r') markQuick(); });
+  const limitSheet = () => { const e = ex(ui.sel); if (!e) return; const c = L.cfg(st, e), [lo, hi] = L.REP_LIMITS[e.goal]; openSheet(head('Neues Gewicht ab') + `<p class="mute" style="margin-bottom:12px">Schaffst du so viele Wiederholungen, bietet dir Gymmie bei ${esc(e.name)} mehr Gewicht an. Für ${GOALS[e.goal].name} gehen ${lo} bis ${hi}.</p>${numField('l-r', 'Wiederholungen', String(c.repMax), 1)}<p class="err" id="l-err" role="alert" hidden></p><button class="btn pri" style="margin-top:14px" data-a="limsave">Speichern</button>`); };
+  const limitSave = () => { const e = ex(ui.sel), [lo, hi] = L.REP_LIMITS[e.goal], n = parse($('#l-r').value); if (!Number.isInteger(n) || n < lo || n > hi) { $('#l-err').textContent = `Trag eine Zahl von ${lo} bis ${hi} ein.`; $('#l-err').hidden = false; return; } e.repMax = n; if (L.cfg(st, { ...e, repMax: null }).repMin > n) e.repMin = n; ui.form = null; save(); closeSheet(); render(); toast('Gespeichert'); };
   const warmup = (e, p) => {
     if (e.goal !== 'strength' || p.needStart || p.doneSets) return '';
     const own = p.load - p.ext, c = L.cfg(st, e);
@@ -641,6 +659,7 @@
     nav.innerHTML = Object.entries(TABS).map(([k, [n, i]]) => `<button data-a="tab" data-v="${k}" ${ui.tab === k || (k === 'profil' && ui.tab === 'wissen') ? 'aria-current="page"' : ''}><svg viewBox="0 0 24 24" aria-hidden="true">${i}</svg>${n}${k === 'freunde' && social && social.news() ? `<i class="dot" aria-label="${social.news()} neue Anfragen"></i>` : ''}</button>`).join('');
     $('#view').innerHTML = ready() ? VIEWS[ui.tab]() : vStart();
     if (ready() && ui.tab === 'fortschritt') charts();
+    markQuick();
     if (top) scrollTo(0, 0);
   }
   const charts = () => {
@@ -697,7 +716,9 @@
     dsave: () => { dread(); const d = de, rest = !d.items.length && !d.vb; if (rest && d.name) return drawDay('Wähl noch mindestens eine Übung aus.'); adopt(d.items); ensurePlan()[d.i] = rest ? L.restDay() : { name: d.items.length ? d.name : spName(d.sport), goal: d.items.length ? d.goal : null, items: d.items, vb: d.vb, sport: d.sport || null, opt: d.emom ? [] : d.opt.filter(x => d.items.includes(x)), emom: d.items.length ? d.emom : null }; ui.form = null; commit(L.DAYS[d.i] + ' gespeichert'); },
     log: logSet, editset: editSet, ssave: saveSet,
     sdel: () => { const i = st.sets.findIndex(s => s.id === es.id), s = st.sets.splice(i, 1)[0]; commit(); toast('Satz gelöscht', 'Rückgängig', () => { st.sets.push(s); commit(); }); },
-    step: (v, b) => { const i = document.getElementById(v), c = parse(i.value), d = Number(b.dataset.d); i.value = nf(Math.max(0, Math.round(((isNaN(c) ? 0 : c) + d) * 100) / 100)).replace(/\./g, ''); },
+    step: (v, b) => { const i = document.getElementById(v), c = parse(i.value), d = Number(b.dataset.d); i.value = nf(Math.max(0, Math.round(((isNaN(c) ? 0 : c) + d) * 100) / 100)).replace(/\./g, ''); markQuick(); },
+    quick: v => { readForm(); const [w, r] = v.split('|').map(Number); ui.form.help = w < 0; ui.form.w = nf(Math.abs(w)).replace(/\./g, ''); ui.form.r = String(r); render(); },
+    limit: limitSheet, limsave: limitSave,
     rir: (v, b) => { ui.form.rir = +v; pressed(b); }, q: (v, b) => { ui.form.q = +v; pressed(b); },
     help: v => { readForm(); ui.form.help = v === '1'; render(); },
     't+': () => { if (timer) { timer.end = Math.max(timer.end, Date.now()) + 30000; timer.rang = false; keepTimer(); tick(); } },
