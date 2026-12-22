@@ -1,5 +1,7 @@
 # Gymmie online stellen und installieren
 
+Gymmie läuft unter https://gymmie.t465-lab.workers.dev/ (Cloudflare). Jede Änderung im Repository geht dort automatisch online. Die Schritte unten mit GitHub Pages beschreiben den ersten Weg und werden dafür nicht mehr gebraucht.
+
 Gymmie braucht eine Internetadresse mit https, damit das Handy sie als App installieren kann. Mit GitHub Pages ist das kostenlos. Die Dateien der App sind dann öffentlich sichtbar. Deine Trainingsdaten nicht: Die bleiben auf dem Handy.
 
 ## 1. Online stellen (einmalig, am Computer)
