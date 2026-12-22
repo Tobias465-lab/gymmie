@@ -200,6 +200,7 @@
       const rows = sorted(board), last = sorted('prev'), own = L.weekScore(state(), today());
       return `<div class="head"><h1>Freunde</h1><button class="btn" style="width:auto" data-a="sacc">Konto</button></div>
         ${offline ? `<p class="small mute" style="margin-bottom:10px">Offline. Stand: ${esc(new Date(acc.at).toLocaleString('de-DE', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }))}</p>` : ''}
+        ${got(m).map(p => `<div class="card" style="margin-bottom:10px"><p><b>${esc(friend(p.id).name)}</b> hat dir einen Trainingsplan geschickt.</p><div class="btns" style="margin-top:10px"><button class="btn" data-a="plno" data-v="${esc(p.id)}">Löschen</button><button class="btn" style="background:var(--acc);color:var(--onacc)" data-a="plsee" data-v="${esc(p.id)}">Ansehen</button></div></div>`).join('')}
         ${m.incoming.map(f => `<div class="card" style="margin-bottom:10px"><p><b>${esc(f.name)}</b> möchte mit dir befreundet sein.</p><div class="btns" style="margin-top:10px"><button class="btn" data-a="sdecline" data-v="${esc(f.id)}">Ablehnen</button><button class="btn" style="background:var(--acc);color:var(--onacc)" data-a="saccept" data-v="${esc(f.id)}">Annehmen</button></div><button class="txt" data-a="sblock" data-v="${esc(f.id)}">Blockieren</button></div>`).join('')}
         <div class="chips eq">${['week', 'total', 'streak'].map(k => `<button data-a="sboard" data-v="${k}" aria-pressed="${board === k}">${BOARDS[k][0]}</button>`).join('')}</div>
         <div class="list">${rows.map((f, i) => { const r = f.data.rank && L.rankOf(f.data.rank.total); return `<button class="item ${f.me ? 'mine' : ''}" data-a="${f.me ? 'sacc' : 'sfriend'}" data-v="${esc(f.id || '')}"><span class="pos">${f.v == null ? '–' : rows.findIndex(x => x.v === f.v) + 1}</span>${r ? `<img src="${rankImg(r.i)}" alt="${r.name}">` : ''}<span class="grow"><b>${esc(f.name)}</b><span class="small mute">${esc([f.me ? 'Du' : '', board === 'week' && inWeek(f) ? inWeek(f) + (inWeek(f) === 1 ? ' Foto' : ' Fotos') : ''].filter(Boolean).join(' · '))}</span></span><span class="val ${f.v == null ? 'mute' : ''}">${unit(f.v)}</span></button>`; }).join('')}</div>
@@ -228,12 +229,41 @@
       return nf(d.kg) + ' kg';
     };
     const friend = id => acc && acc.me && acc.me.friends.find(f => f.id === id);
+    /* ---------- Trainingsplan schicken und übernehmen ---------- */
+    const got = m => (m.plans || []).filter(p => friend(p.id));
+    const hasPlan = () => !!state().plan && state().plan.some(d => !L.isRest(d));
+    let inbox = null;
+    const planTo = () => { const l = acc.me ? acc.me.friends : []; if (l.length === 1) return planAsk(l[0].id); openSheet(head('An wen?') + menu(l.map(f => row('plask', f.id, f.name)))); };
+    function planAsk(id) {
+      const f = friend(id); if (!f) return; const p = L.packPlan(state()), n = p.days.filter(d => !L.isRest(d)).length;
+      openSheet(head('Plan schicken') + `<p>${esc(f.name)} bekommt deinen Wochenplan mit ${n} ${n === 1 ? 'Trainingstag' : 'Trainingstagen'} und ${p.ex.length} ${p.ex.length === 1 ? 'Übung' : 'Übungen'}.</p><p class="small mute" style="margin-top:8px">Gewichte, Wiederholungen, Sätze und Notizen werden nicht mitgeschickt.</p>${err}<button class="btn pri" style="margin-top:16px" data-a="plsend" data-v="${esc(id)}">Schicken</button>`);
+    }
+    const planSee = id => withBusy(async () => {
+      const f = friend(id), p = L.readPlan((await api('planget', { id })).plan); if (!f) return; if (!p) throw new Error('Mit diesem Plan stimmt etwas nicht.');
+      inbox = { id, name: f.name, p, on: p.days.map((d, i) => i).filter(i => !L.isRest(p.days[i])) }; inbox.all = inbox.on.length; planDraw();
+    });
+    function planDraw() {
+      const { p, name } = inbox, by = Object.fromEntries(p.ex.map(e => [e.id, e])), old = i => { const d = state().plan && state().plan[i]; return d && !L.isRest(d) ? c.dayName(d) : ''; };
+      openSheet(head('Plan von ' + name) + `<p class="mute small">Alles ist ausgewählt. Wähl Tage ab, die du nicht willst.</p>${p.days.map((d, i) => L.isRest(d) ? '' : `<label class="check pday"><input type="checkbox" data-pday="${i}" ${inbox.on.includes(i) ? 'checked' : ''}><span class="grow"><b>${L.DAYS[i]}: ${esc(c.dayName(d))}</b><br><span class="small mute">${esc(d.items.map(x => by[x].name).join(', ') || 'Nur ' + c.dayName(d))}</span>${old(i) ? `<br><span class="small warnt">Ersetzt ${esc(old(i))}</span>` : ''}</span></label>`).join('')}
+        <p class="small mute" style="margin-top:14px">Gewichte und Wiederholungen trägst du selbst ein. Deine bisherigen Sätze bleiben.</p>${err}<button class="btn pri" style="margin-top:14px" data-a="pltake"></button>`); planBtn();
+    }
+    // Beim ganzen Plan werden auch Ruhetage übernommen, sonst bliebe Altes dazwischen stehen.
+    const planDays = () => inbox.on.length === inbox.all ? [0, 1, 2, 3, 4, 5, 6] : inbox.on;
+    const planBtn = () => { const b = $('[data-a=pltake]'), n = inbox.on.length; if (b) { b.textContent = n === inbox.all ? 'Ganzen Plan übernehmen' : n === 1 ? '1 Tag übernehmen' : n + ' Tage übernehmen'; b.disabled = !n; } };
+    function planTake(sure) {
+      const days = planDays(), lost = days.filter(i => { const d = state().plan && state().plan[i]; return d && !L.isRest(d); });
+      if (lost.length && sure !== 'ja') return openSheet(head('Plan ersetzen?') + `<p>Das ersetzt in deinem Plan: ${esc(lost.map(i => L.DAYS[i]).join(', '))}. Deine Übungen und Sätze bleiben erhalten.</p><div class="btns" style="margin-top:16px"><button class="btn" data-a="plback">Zurück</button><button class="btn pri" style="margin:0" data-a="pltake" data-v="ja">Ersetzen</button></div>`);
+      const { id, p } = inbox; c.takePlan(p, days); inbox = null; api('plandel', { id }).then(m => { setMe(m); render(); }, () => {});
+    }
+    document.addEventListener('change', e => { const i = e.target.dataset && e.target.dataset.pday; if (i == null || !inbox) return; inbox.on = inbox.on.filter(x => x !== +i); if (e.target.checked) inbox.on.push(+i); inbox.on.sort(); planBtn(); });
+
     function friendSheet(id) {
       const f = friend(id); if (!f) return closeSheet();
       const vis = acc.me.vis, shown = FIELDS.filter(([k]) => f.data[k]);
       const np = feed(acc.me).filter(p => p.id === id).length;
       openSheet(head(f.name) + `<div class="center">${avatar(f, true)}</div>${np || f.data.muscles ? menu([np && row('pperson', id, 'Fotos', np), f.data.muscles && row('kfriend', id, 'Körper vergleichen')]) + '<div class="gap"></div>' : ''}<div class="card stack">${shown.length ? shown.map(([k, n]) => k === 'bests' ? `<div><span class="small mute">${n}</span>${f.data.bests.map(b => `<div class="setrow"><span>${esc(b.name)}</span><b>${esc(b.v)}</b></div>`).join('')}</div>` : `<div><span class="small mute">${n}</span><br><b>${esc(line(k, f.data[k]))}</b></div>`).join('') : '<p class="mute">Hier ist gerade nichts für dich freigegeben.</p>'}</div>
         <div style="margin-top:14px">${fold('s-vis', 'Was ' + f.name + ' von dir sieht', '', FIELDS.map(([k, n]) => { const o = typeof f.vis[k] === 'boolean' ? f.vis[k] : null; return `<label class="setrow"><span>${n}</span><select class="mini" data-sfv="${esc(id)}|${k}">${[[null, 'Wie bei allen (' + (vis[k] ? 'ja' : 'nein') + ')'], [true, 'Ja'], [false, 'Nein']].map(([v, t]) => `<option value="${v}" ${o === v ? 'selected' : ''}>${t}</option>`).join('')}</select></label>`; }).join(''))}</div>
+        ${hasPlan() ? `<button class="btn" style="margin-top:14px" data-a="plask" data-v="${esc(id)}">Trainingsplan schicken</button>` : ''}
         <div class="btns" style="margin-top:14px"><button class="btn bad" data-a="sremove" data-v="${esc(id)}">Entfernen</button><button class="btn bad" data-a="sblock" data-v="${esc(id)}">Blockieren</button></div>`);
       fillFaces();
     }
@@ -296,6 +326,8 @@
     document.addEventListener('input', e => { if (!pic) return; if (e.target.id === 'fc-z') pic.z = +e.target.value; else if (e.target.id === 'fc-p') pic.p = +e.target.value; else return; faceDraw(); });
 
     const A = {
+      plto: planTo, plask: planAsk, plsee: planSee, plback: () => planDraw(), pltake: planTake, plno: v => act('plandel', { id: v }, () => toast('Plan gelöscht')),
+      plsend: v => withBusy(async () => { await api('plansend', { id: v, plan: L.packPlan(state()) }); closeSheet(); toast('Plan geschickt'); }),
       pperson: personSheet, pall: () => { allCards = true; render(); }, sface: () => faceSheet(), sfacesave: faceSave, sfacedel: () => withBusy(async () => { setMe(await api('avatar', { img: null })); render(); accSheet(); }),
       sphoto: v => { kind = v === 'food' ? 'food' : 'gym'; camSheet(); }, sshots: shareMenu, snotyet: () => toast('Das Gym-Foto geht, sobald du heute trainiert hast.'), pflip: () => { facing = facing === 'user' ? 'environment' : 'user'; camSheet(); }, psnap: snap, pview: picSheet,
       psend: () => withBusy(async () => { const s = shot; if (!s) return; const b = $('#sheet [data-a=psend]'); b.textContent = 'Lädt hoch …'; try { setMe(await api('photo', s)); } catch (e) { b.textContent = 'Hochladen'; throw e; } closeSheet(); if (s.kind === 'gym') c.photo(s.date, true); else render(); toast('Foto ist online'); }),
@@ -317,7 +349,7 @@
     };
     if (acc && !acc.token) out();
     setTimeout(refresh, 300);
-    return { friends: () => acc && acc.me ? acc.me.friends : [], shares: k => !!(acc && acc.me && seen(k)), view: vFreunde, photoBtn, actions: A, changed, refresh, forget: () => { if (acc) api('logout').catch(() => {}); acc = null; }, news: () => acc && acc.me ? acc.me.incoming.length : 0, on: () => !!acc };
+    return { friends: () => acc && acc.me ? acc.me.friends : [], shares: k => !!(acc && acc.me && seen(k)), view: vFreunde, photoBtn, actions: A, changed, refresh, forget: () => { if (acc) api('logout').catch(() => {}); acc = null; }, news: () => acc && acc.me ? acc.me.incoming.length + got(acc.me).length : 0, canSend: () => !!(acc && acc.me && acc.me.friends.length && hasPlan()), on: () => !!acc };
   }
   window.Social = { create, summary, derive, FIELDS };
 })();

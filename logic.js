@@ -742,6 +742,30 @@
     return { state: o, dropped };
   };
   /* Zusammenführen: Vorhandenes bleibt, Neues kommt dazu. */
+  /* ---------- Trainingsplan schicken ----------
+     Nur Tage, Namen und Übungen mit Muskeln. Keine Gewichte, Sätze, Wiederholungen, Startwerte oder Notizen. */
+  const packPlan = st => {
+    const by = Object.fromEntries(st.exercises.filter(e => !e.archived).map(e => [e.id, e])), ex = [], at = {};
+    const n = id => at[id] != null ? at[id] : (at[id] = ex.push({ name: by[id].name, goal: by[id].goal, muscles: by[id].muscles, secondary: by[id].secondary || [], bwPct: by[id].bwPct || 0, lib: by[id].lib || null }) - 1), list = l => (l || []).filter(id => by[id]).map(n);
+    return { days: (st.plan || DAYS.map(restDay)).map(d => ({ name: d.name, goal: d.goal, items: list(d.items), opt: list(d.opt), vb: d.vb, sport: d.sport, emom: d.emom || null })), ex };
+  };
+  // Fremde Daten laufen durch dieselbe Prüfung wie eine Sicherung.
+  const readPlan = raw => {
+    const ids = l => (Array.isArray(l) ? l : []).filter(Number.isInteger).map(i => 'p' + i), pick = e => ({ name: e.name, goal: e.goal, muscles: e.muscles, secondary: e.secondary, bwPct: e.bwPct, lib: e.lib });
+    if (!raw || !Array.isArray(raw.ex) || !Array.isArray(raw.days) || raw.days.length !== 7) return null;
+    const s = clean({ app: 'gymmie', version: 3, sets: [], exercises: raw.ex.slice(0, 100).map((e, i) => e && typeof e === 'object' ? { ...pick(e), id: 'p' + i } : null), plan: raw.days.map(d => d && typeof d === 'object' ? { ...d, items: ids(d.items), opt: ids(d.opt) } : null) }).state;
+    return { ex: s.exercises, days: s.plan };
+  };
+  /* Übernimmt die gewählten Tage. Vorhandene Übungen (gleiche Vorlage oder gleicher Name) werden wiederverwendet, make baut eine neue. */
+  const takePlan = (st, got, days, make) => {
+    const map = {}, key = n => n.trim().toLowerCase(); let added = 0;
+    const find = e => { const l = st.exercises, same = l.filter(x => key(x.name) === key(e.name)), lib = e.lib ? l.filter(x => x.lib === e.lib) : []; return same.find(x => !x.archived) || lib.find(x => !x.archived) || same[0] || lib[0]; };
+    const id = p => { if (map[p]) return map[p]; const e = got.ex.find(x => x.id === p); let x = find(e); if (x) x.archived = false; else { x = make(e); st.exercises.push(x); added++; } return map[p] = x.id; };
+    const sports = days.map(i => got.days[i].sport).filter(Boolean); if (sports.length) setSports(st, [...sportsOf(st), ...sports]);
+    if (!st.plan) st.plan = DAYS.map(restDay);
+    for (const i of days) { const d = got.days[i]; st.plan[i] = { ...d, items: [...new Set(d.items.map(id))], opt: [...new Set(d.opt.map(id))] }; }
+    return added;
+  };
   const merge = (a, b) => {
     const o = JSON.parse(JSON.stringify(a));
     const add = (k) => { const have = new Set(o[k].map(x => x.id)); b[k].forEach(x => { if (!have.has(x.id)) o[k].push(x); }); };
@@ -759,7 +783,7 @@
     return o;
   };
 
-  const L = { KCAL, AIMS, energy, kcalPlan, kcalCheck, recall, proteinDay, proteinMonth, SPORTS, gameSport, sportsOf, setSports, DAYS, wd, eff, goalOf, restDay, isRest, full, dayPlan, dayItems, emomItems, isBody, emomSets, trainState, proteinGoal, goals, okList, sync, dayStreak, planHints, GOALS, REP_LIMITS, MUSCLES, HELP, WEEK_SETS, WEEK_DAYS, RANKS, RP, isQuality, dstr, pdate, addDays, diffDays, weekStart, isDate, factor, maxReps, bwAt, share, setLoad, setE1, setsOf, sessionsOf, estimate, cfg, plan, status, queue, weekMuscles, weekSets, series, stalled, points, WP, weekScore, trained, settle, rankOf, streak, exRank, uid, blank, clean, merge, nf, kgx, jumpCap, contactsOn, rnd };
+  const L = { KCAL, AIMS, energy, kcalPlan, kcalCheck, recall, packPlan, readPlan, takePlan, proteinDay, proteinMonth, SPORTS, gameSport, sportsOf, setSports, DAYS, wd, eff, goalOf, restDay, isRest, full, dayPlan, dayItems, emomItems, isBody, emomSets, trainState, proteinGoal, goals, okList, sync, dayStreak, planHints, GOALS, REP_LIMITS, MUSCLES, HELP, WEEK_SETS, WEEK_DAYS, RANKS, RP, isQuality, dstr, pdate, addDays, diffDays, weekStart, isDate, factor, maxReps, bwAt, share, setLoad, setE1, setsOf, sessionsOf, estimate, cfg, plan, status, queue, weekMuscles, weekSets, series, stalled, points, WP, weekScore, trained, settle, rankOf, streak, exRank, uid, blank, clean, merge, nf, kgx, jumpCap, contactsOn, rnd };
   root.L = L;
   if (typeof module !== 'undefined' && module.exports) module.exports = L;
 })(typeof window !== 'undefined' ? window : globalThis);

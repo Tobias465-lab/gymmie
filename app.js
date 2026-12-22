@@ -316,6 +316,7 @@
     return seg + (st.plan ? '' : `<div class="card stack" style="margin-bottom:10px"><p>Tippe auf einen Tag und such dir aus, was du trainierst.</p></div>`) +
       `<div class="menu">${L.DAYS.map((n, i) => { const d = st.plan ? st.plan[i] : L.restDay(), its = d.items.map(x => by[x]).filter(Boolean), rest = !its.length && !d.vb, k = its.length; return `<button class="mrow day ${rest ? 'off' : ''}" data-a="dedit" data-v="${i}"><span class="dn ${i === tw ? 'now' : ''}">${n.slice(0, 2)}</span><span class="grow">${rest ? 'Ruhetag' : `<b>${esc(d.name || dayName({ ...d, items: its }))}</b>`}</span><span class="mv">${esc([k ? k + (k === 1 ? ' Übung' : ' Übungen') : '', d.vb && k ? '+ ' + spName(d.sport) : ''].filter(Boolean).join(' '))}</span><span class="mute" aria-hidden="true">›</span></button>`; }).join('')}</div>` +
       (mine().length ? '<button class="btn" style="margin-top:12px" data-a="sports">Trainings für ' + (mine().length === 1 ? spName(mine()[0]) : 'deine Sportarten') + '</button>' : '') +
+      (social && social.canSend() ? '<button class="btn" style="margin-top:10px" data-a="plto">Plan an einen Freund schicken</button>' : '') +
       (hints.length ? '<div style="margin-top:12px">' + fold('hints', 'Tipps zum Plan', String(Math.min(4, hints.length)), `<div class="small stack">${hints.slice(0, 4).map(h => `<p>${esc(h)}</p>`).join('')}</div>`) + '</div>' : '');
   }
   let de = null;
@@ -789,7 +790,11 @@
 
   koerper = Koerper.create({ $, esc, nf, head, row, menu, fold, openSheet, closeSheet, toast, rankImg, today, dlong, ex, save, state: () => st, render: () => render(), open: () => A.tab('koerper'), friends: () => social ? social.friends() : [], sharesMuscles: () => !!social && social.shares('muscles') });
   Object.assign(A, koerper.actions);
-  if (TABS.freunde) { social = Social.create({ $, esc, nf, head, openSheet, closeSheet, toast, rankImg, today, dlong, weekCard, menu, row, fold, photo: (d, on) => setDay(d, r => { if (on) r.foto = true; else delete r.foto; }), state: () => st, render: () => render(), visible: () => ui.tab === 'freunde' && !sheet.open || !!social.news() }); Object.assign(A, social.actions); }
+  if (TABS.freunde) { social = Social.create({ dayName, takePlan: (p, days) => {
+    const old = JSON.stringify(st), n = L.takePlan(st, p, days, e => { const l = e.lib && LIB.find(x => x.lib === e.lib), b = l ? fromLib(l) : { id: L.uid(), step: 2.5, baseline: [], baselineDate: null, repMin: null, repMax: null, sets: null, rest: null, std: null, lib: null, note: '', archived: false }; if (l && l.goal !== e.goal) Object.assign(b, { repMin: null, repMax: null, sets: null }); return { ...b, name: e.name, goal: e.goal, muscles: e.muscles, secondary: e.secondary, bwPct: e.bwPct }; });
+    ui.tab = 'plan'; ui.seg = 'woche'; ui.work = false; commit(); scrollTo(0, 0);
+    toast('Plan übernommen' + (n ? ', ' + n + (n === 1 ? ' neue Übung' : ' neue Übungen') : ''), 'Rückgängig', () => { st = JSON.parse(old); commit('Alter Plan ist wieder da'); });
+  }, $, esc, nf, head, openSheet, closeSheet, toast, rankImg, today, dlong, weekCard, menu, row, fold, photo: (d, on) => setDay(d, r => { if (on) r.foto = true; else delete r.foto; }), state: () => st, render: () => render(), visible: () => ui.tab === 'freunde' && !sheet.open || !!social.news() }); Object.assign(A, social.actions); }
   food = Food.create({ $, esc, nf, head, row, menu, fold, openSheet, closeSheet, toast, parse, r1, sheet, dayToggle, gdate, setDay, protSheet, basics: D.FOODS, uid: L.uid, save, state: () => st, energy: L.energy, KCAL: L.KCAL, days: () => st.plan ? st.plan.filter(d => d.items.length || d.vb).length : 0, profile: () => { render(); profView('goals'); }, goal: d => L.proteinDay(st, d, today()).goal, today, ago: () => ui.gd, go: d => { ui.gd = L.diffDays(d, today()); protSheet(); }, sync: () => { L.sync(st, today()); save(); render(); }, L, kg: d => L.bwAt(st, d) });
   Object.assign(A, food.actions);
   theme(); render();
