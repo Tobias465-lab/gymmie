@@ -1,7 +1,10 @@
 {
-  // Cloudflare: liefert nur die Dateien der App aus, ohne Server-Code.
+  // Cloudflare: liefert die Dateien der App aus. Nur /api/* (Konto, Freunde, Rangliste) läuft über server/worker.js.
   "name": "gymmie",
+  "main": "server/worker.js",
   "compatibility_date": "2026-12-01",
   "workers_dev": true,
-  "assets": { "directory": "." }
+  "assets": { "directory": ".", "binding": "ASSETS", "run_worker_first": ["/api/*"] },
+  // Die Datenbank legt Cloudflare beim ersten Veröffentlichen selbst an, die Tabellen legt der Server an.
+  "d1_databases": [{ "binding": "DB", "database_name": "gymmie" }]
 }

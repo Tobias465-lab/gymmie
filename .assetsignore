@@ -4,4 +4,5 @@
 .wrangler
 node_modules
 wrangler.jsonc
+server
 ANLEITUNG.md

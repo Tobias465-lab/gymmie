@@ -13,7 +13,7 @@
   const Q = ['Müde', 'Mittel', 'Explosiv'];
 
   /* ---------- Speicher ---------- */
-  let st, broken = false;
+  let st, social = null, broken = false;
   const load = () => {
     let raw = null;
     try { raw = localStorage.getItem(KEY); } catch (e) { broken = true; }
@@ -23,7 +23,7 @@
   };
   const save = () => {
     if (st.profile.weights.length) L.sync(st, today());
-    try { localStorage.setItem(KEY, JSON.stringify(st)); return true; }
+    try { localStorage.setItem(KEY, JSON.stringify(st)); if (social) social.changed(); return true; }
     catch (e) { toast('Speichern nicht möglich. Sichere deine Daten unter Profil.'); return false; }
   };
   st = load();
@@ -488,7 +488,7 @@
       <p class="small mute" style="margin-top:10px">Das Körpergewicht zählt bei Klimmzügen und Dips zur Last. Trag Änderungen hier ein, alte Sätze bleiben unverändert. Die Größe wird nur gespeichert und ändert keine Empfehlung.</p></div>
     <h2>Tagesziele</h2><div class="card"><div class="two"><label class="f" style="margin:0"><span>Schlaf in Stunden</span><input id="g-s" inputmode="decimal" value="${nf(st.settings.sleepGoal)}"></label><label class="f" style="margin:0"><span>Protein in g pro kg</span><input id="g-p" inputmode="decimal" value="${nf(st.settings.proteinPerKg)}"></label></div><p class="small mute" style="margin-top:8px">Das sind für dich ${L.proteinGoal(st, today())} g Protein am Tag. Für Jugendliche werden 8–10 Stunden Schlaf empfohlen, für Erwachsene mind. 7.</p><p class="err" id="gg-err" role="alert" hidden></p><button class="btn" style="margin-top:12px" data-a="ggsave">Ziele speichern</button></div>
     <button class="item" style="margin-top:14px" data-a="tab" data-v="wissen"><span class="grow"><b>Wissen und Quellen</b><span class="small mute">Woher die Empfehlungen kommen</span></span><span class="mute" aria-hidden="true">›</span></button>
-    <h2>Deine Daten</h2><div class="card stack"><p>Alles liegt nur auf diesem Gerät. ${st.settings.lastExport ? 'Letzte Sicherung: ' + dlong(st.settings.lastExport) + '.' : 'Du hast noch keine Sicherung.'}</p>
+    <h2>Deine Daten</h2><div class="card stack"><p>${social && social.on() ? 'Dein Training liegt auf diesem Gerät. Für Freunde freigegebene Werte liegen auch am Server.' : 'Alles liegt nur auf diesem Gerät.'} ${st.settings.lastExport ? 'Letzte Sicherung: ' + dlong(st.settings.lastExport) + '.' : 'Du hast noch keine Sicherung.'}</p>
       <div class="btns"><button class="btn" data-a="export">Exportieren</button><button class="btn" data-a="import">Importieren</button></div>
       ${hasUndo() ? '<button class="btn" data-a="undo">Letzten Import rückgängig machen</button>' : ''}
       <button class="btn bad" data-a="wipe">Alle Daten löschen</button></div>
@@ -544,13 +544,13 @@
   const confirmSheet = (title, text, label, act) => openSheet(head(title) + `<p>${esc(text)}</p><div class="btns" style="margin-top:16px"><button class="btn" data-a="close">Abbrechen</button><button class="btn bad" data-a="${act}">${esc(label)}</button></div>`);
 
   /* ---------- Rahmen ---------- */
-  const TABS = { heute: ['Heute', '<path d="M4 11l8-7 8 7v9H4zM10 20v-6h4v6"/>', vHeute], plan: ['Plan', '<path d="M4 6h16v14H4zM4 10h16M8 3v4M16 3v4"/>', vPlan], fortschritt: ['Fortschritt', '<path d="M3 17l6-6 4 4 8-9M15 6h6v6"/>', vFortschritt], profil: ['Profil', '<circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 3.5-7 8-7s8 3 8 7"/>', vProfil] };
+  const TABS = { ...{ heute: ['Heute', '<path d="M4 11l8-7 8 7v9H4zM10 20v-6h4v6"/>', vHeute], plan: ['Plan', '<path d="M4 6h16v14H4zM4 10h16M8 3v4M16 3v4"/>', vPlan], fortschritt: ['Fortschritt', '<path d="M3 17l6-6 4 4 8-9M15 6h6v6"/>', vFortschritt] }, ...(MOVED || !/^https?:$/.test(location.protocol) ? {} : { freunde: ['Freunde', '<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c0-3.5 2.9-6 6.5-6s6.5 2.5 6.5 6M15.5 4.800a3.5 3.5 0 0 1 0 6.400M18 14.500c2.200.8 3.5 2.800 3.5 5.500"/>', () => social.view()] }), profil: ['Profil', '<circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 3.5-7 8-7s8 3 8 7"/>', vProfil] };
   const VIEWS = { ...Object.fromEntries(Object.entries(TABS).map(([k, v]) => [k, v[2]])), wissen: vWissen };
   const theme = () => { const t = st.settings.theme, d = t === 'auto' ? (matchMedia('(prefers-color-scheme:light)').matches ? 'light' : 'dark') : t; document.documentElement.dataset.theme = d; $('meta[name=theme-color]').content = d === 'light' ? '#eef1f8' : '#0b1020'; };
   matchMedia('(prefers-color-scheme:light)').addEventListener('change', theme);
   function render(top) {
     const nav = $('#nav'); nav.hidden = !ready();
-    nav.innerHTML = Object.entries(TABS).map(([k, [n, i]]) => `<button data-a="tab" data-v="${k}" ${ui.tab === k || (k === 'profil' && ui.tab === 'wissen') ? 'aria-current="page"' : ''}><svg viewBox="0 0 24 24" aria-hidden="true">${i}</svg>${n}</button>`).join('');
+    nav.innerHTML = Object.entries(TABS).map(([k, [n, i]]) => `<button data-a="tab" data-v="${k}" ${ui.tab === k || (k === 'profil' && ui.tab === 'wissen') ? 'aria-current="page"' : ''}><svg viewBox="0 0 24 24" aria-hidden="true">${i}</svg>${n}${k === 'freunde' && social && social.news() ? `<i class="dot" aria-label="${social.news()} neue Anfragen"></i>` : ''}</button>`).join('');
     $('#view').innerHTML = ready() ? VIEWS[ui.tab]() : vStart();
     if (ready() && ui.tab === 'fortschritt') charts();
     if (top) scrollTo(0, 0);
@@ -564,7 +564,7 @@
 
   const pressed = (b) => { b.parentElement.querySelectorAll('button').forEach(x => x.setAttribute('aria-pressed', x === b)); };
   const A = {
-    tab: v => { ui.tab = v; ui.work = false; ui.sel = null; ui.form = null; render(true); }, close: closeSheet, ranks: ranksSheet, lib: libSheet,
+    tab: v => { ui.tab = v; ui.work = false; ui.sel = null; ui.form = null; render(true); if (v === 'freunde' && social) social.refresh(); }, close: closeSheet, ranks: ranksSheet, lib: libSheet,
     back: () => { ui.work = false; setup = null; ui.form = null; render(true); }, goplan: () => A.tab('plan'), seg: v => { ui.seg = v; render(true); },
     go: v => { if (!v) { const i = items().find(i => !i.done && !i.opt && i.plan.sets > 0) || items()[0]; v = i.ex.id; } closeSheet(); ui.tab = 'heute'; ui.work = true; ui.sel = v; ui.form = null; render(true); },
     free: () => st.exercises.some(e => !e.archived) ? freeSheet() : A.goplan(), streak: streakSheet,
@@ -623,14 +623,15 @@
     export: doExport, import: doImport, imp: applyImport, move: moveSheet,
     movecopy: () => { const no = () => toast('Kopieren ging nicht. Tipp die Adresse bitte ab.'); try { navigator.clipboard.writeText(NEW_URL).then(() => toast('Adresse kopiert'), no); } catch (e) { no(); } },
     undo: () => { try { st = L.clean(JSON.parse(localStorage.getItem(UNDO))).state; localStorage.removeItem(UNDO); } catch (e) { return toast('Rückgängig war nicht möglich'); } theme(); commit('Import rückgängig gemacht'); },
-    wipe: () => confirmSheet('Alle Daten löschen?', 'Profil, Plan, Übungen und ' + st.sets.length + ' Sätze werden von diesem Gerät entfernt. Das geht nicht rückgängig, außer du hast eine Sicherung.', 'Alles löschen', 'wipe2'),
-    wipe2: () => { try { Object.keys(localStorage).filter(k => k.startsWith(KEY)).forEach(k => localStorage.removeItem(k)); } catch (e) {} st = L.blank(); em = null; ui.tab = 'heute'; ui.work = false; ui.sel = ui.form = null; stopTimer(); closeSheet(); theme(); render(true); },
+    wipe: () => confirmSheet('Alle Daten löschen?', 'Profil, Plan, Übungen und ' + st.sets.length + ' Sätze werden von diesem Gerät entfernt.' + (social && social.on() ? ' Du wirst abgemeldet. Dein Konto für Freunde bleibt bestehen, das löschst du unter Freunde.' : '') + ' Das geht nicht rückgängig, außer du hast eine Sicherung.', 'Alles löschen', 'wipe2'),
+    wipe2: () => { if (social) social.forget(); try { Object.keys(localStorage).filter(k => k.startsWith(KEY)).forEach(k => localStorage.removeItem(k)); } catch (e) {} st = L.blank(); em = null; ui.tab = 'heute'; ui.work = false; ui.sel = ui.form = null; stopTimer(); closeSheet(); theme(); render(true); },
     theme: v => { st.settings.theme = v; save(); theme(); render(); }
   };
   document.addEventListener('click', e => { const b = e.target.closest('[data-a]'); if (b && A[b.dataset.a]) A[b.dataset.a](b.dataset.v, b); });
   document.addEventListener('change', e => { const c = e.target.dataset && e.target.dataset.c; if (c === 'prog') { ui.prog = e.target.value; ui.metric = null; render(); } if (c === 'sound') { st.settings.sound = e.target.checked; save(); } });
   document.addEventListener('focusin', e => { if (e.target.matches('.step input')) setTimeout(() => e.target.select(), 0); });
 
+  if (TABS.freunde) { social = Social.create({ $, esc, nf, head, openSheet, closeSheet, toast, rankImg, today, dlong, state: () => st, render: () => render(), visible: () => ui.tab === 'freunde' && !sheet.open || !!social.news() }); Object.assign(A, social.actions); }
   theme(); render();
   if (broken) toast('Dieser Browser erlaubt kein Speichern. Öffne Gymmie nicht im privaten Modus.');
   if ('serviceWorker' in navigator && /^https?:$/.test(location.protocol)) {
