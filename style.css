@@ -122,3 +122,5 @@ details>summary::after{content:"▾";margin-left:6px}details[open]>summary::afte
 .day.off b{color:var(--mute);font-weight:500}.dn{width:40px;height:40px;border-radius:50%;display:grid;place-items:center;background:var(--card2);font-weight:700;flex:none}.dn.now{box-shadow:0 0 0 2px var(--ink)}
 .day .small{display:block}.stats.two{grid-template-columns:1fr 1fr}.list{margin-top:14px}
 .btn:disabled{opacity:.45}
+.emom{text-align:center}.emom .big{font-size:72px;margin-top:14px}.clock{font:700 88px/1 var(--num);font-variant-numeric:tabular-nums;margin:10px 0}.emom .bar i{background:#ffd21f}
+.emom .step b{flex:1;font:700 28px/54px var(--num)}

@@ -16,8 +16,8 @@
     { lib: 'squat', name: 'Kniebeuge', goal: 'strength', muscles: ['quads', 'glutes'], secondary: ['core'], bwPct: 0, step: 2.5, vb: true, std: [0.75, 1.1, 1.5, 1.9, 2.25, 2.7], why: 'Kraftbasis für Beine und Sprünge.' },
     { lib: 'bss', name: 'Bulgarische Kniebeuge', goal: 'hyper', muscles: ['quads', 'glutes'], secondary: [], bwPct: 0, step: 2, why: 'Einbeinig, gut gegen Seitenunterschiede. Wiederholungen pro Bein eintragen.' },
     { lib: 'rdl', name: 'Rumänisches Kreuzheben', goal: 'hyper', muscles: ['hams', 'glutes'], secondary: ['upback'], bwPct: 0, step: 2.5, vb: true, std: [0.75, 1.1, 1.5, 1.9, 2.3, 2.7], why: 'Rückseite der Beine für Absprung und Landung.' },
-    { lib: 'legcurl', name: 'Beinbeuger', goal: 'hyper', muscles: ['hams'], secondary: [], bwPct: 0, step: 2.5, why: 'Direkte Arbeit für den hinteren Oberschenkel.' },
-    { lib: 'calf', name: 'Wadenheben', goal: 'hyper', muscles: ['calves'], secondary: [], bwPct: 0, step: 2.5, vb: true, why: 'Waden für Absprung und Landung.' },
+    { lib: 'legcurl', name: 'Beinbeuger liegend', goal: 'hyper', muscles: ['hams'], secondary: [], bwPct: 0, step: 2.5, why: 'Direkte Arbeit für den hinteren Oberschenkel.' },
+    { lib: 'calf', name: 'Wadenheben stehend', goal: 'hyper', muscles: ['calves'], secondary: [], bwPct: 0, step: 2.5, vb: true, why: 'Waden für Absprung und Landung.' },
     { lib: 'legraise', name: 'Hängendes Beinheben', goal: 'hyper', muscles: ['core'], secondary: [], bwPct: 0, step: 1, why: 'Rumpf stabil halten, auch bei Zusatzgewicht am Gürtel. Ohne Zusatzgewicht 0 kg eintragen.' },
     { lib: 'pushup', name: 'Liegestütze', goal: 'endurance', muscles: ['chest'], secondary: ['triceps', 'fdelt', 'core'], bwPct: 65, step: 2.5, why: 'Einfach überall machbar. Etwa 65 % vom Körpergewicht sind grob geschätzt.' },
     { lib: 'extrot', name: 'Außenrotation am Kabel', goal: 'endurance', muscles: ['rdelt'], secondary: [], bwPct: 0, step: 1, vb: true, why: 'Kräftigt die Schulter-Außenrotatoren, die beim Schlagen abbremsen.' },
@@ -27,6 +27,17 @@
     { lib: 'block', name: 'Blocksprung mit Seitschritt', goal: 'jump', muscles: ['quads', 'glutes'], secondary: ['calves'], bwPct: 0, step: 2.5, vb: true, why: 'Seitschritt, sofort hoch, Hände über das Netz.' },
     { lib: 'pogo', name: 'Pogo-Sprünge', goal: 'jump', muscles: ['calves'], secondary: [], bwPct: 0, step: 2.5, why: 'Kurze, federnde Sprünge aus dem Sprunggelenk.' },
     { lib: 'mbslam', name: 'Medizinball-Überkopfwurf', goal: 'jump', muscles: ['core'], secondary: ['lats'], bwPct: 0, step: 1, why: 'Schnell und kräftig werfen, ähnlich der Schlagbewegung. Zählt in der App wie Sprünge.' },
+    { lib: 'butterfly', name: 'Butterfly', goal: 'hyper', muscles: ['chest'], secondary: ['fdelt'], bwPct: 0, step: 2.5, why: 'Brust direkt, ohne dass der Trizeps begrenzt.' },
+    { lib: 'tri1', name: 'Trizepsdrücken einarmig (Kabel)', goal: 'hyper', muscles: ['triceps'], secondary: [], bwPct: 0, step: 1.25, why: 'Trizeps einzeln. Wiederholungen pro Arm eintragen.' },
+    { lib: 'kbshoulder', name: 'Schulter mit Kettlebells', goal: 'hyper', muscles: ['fdelt'], secondary: ['sdelt', 'triceps'], bwPct: 0, step: 2, why: 'Gewicht einer Kettlebell eintragen.' },
+    { lib: 'widerow', name: 'Breites Rudern', goal: 'hyper', muscles: ['upback'], secondary: ['rdelt', 'lats', 'biceps'], bwPct: 0, step: 2.5, why: 'Oberer Rücken und hintere Schulter.' },
+    { lib: 'preacher', name: 'Preacher Curls', goal: 'hyper', muscles: ['biceps'], secondary: [], bwPct: 0, step: 1.25, why: 'Bizeps ohne Schwung.' },
+    { lib: 'hammer', name: 'Hammer Curls am Kabel', goal: 'hyper', muscles: ['biceps'], secondary: ['forearms'], bwPct: 0, step: 1.25, why: 'Bizeps und Unterarm.' },
+    { lib: 'revcurl', name: 'Reverse Curls', goal: 'hyper', muscles: ['forearms'], secondary: ['biceps'], bwPct: 0, step: 1.25, why: 'Unterarm-Oberseite und Griff.' },
+    { lib: 'wrist', name: 'Unterarm am Kabel', goal: 'hyper', muscles: ['forearms'], secondary: [], bwPct: 0, step: 1.25, why: 'Unterarme direkt.' },
+    { lib: 'hack', name: 'Hacksquat', goal: 'strength', muscles: ['quads'], secondary: ['glutes'], bwPct: 0, step: 5, why: 'Schwere Beinarbeit mit geführter Bewegung. Nur die Scheiben eintragen, immer gleich.' },
+    { lib: 'hangclean', name: 'Hang Clean', goal: 'power', muscles: ['glutes', 'hams'], secondary: ['quads', 'upback'], bwPct: 0, step: 2.5, vb: true, why: 'Schnellkraft aus Hüfte und Beinen. Beim Lernen leicht bleiben und die Technik ansehen lassen.' },
+    { lib: 'plyo', name: 'Plyos (freie Wahl)', goal: 'jump', muscles: ['quads', 'glutes'], secondary: ['calves'], bwPct: 0, step: 2.5, why: 'Sprünge deiner Wahl. Am besten vor den schweren Übungen.' },
     { lib: 'jumpsquat', name: 'Kniebeugensprung mit Gewicht', goal: 'power', muscles: ['quads', 'glutes'], secondary: ['calves'], bwPct: 0, step: 2.5, why: 'Leichtes Gewicht, maximal schnell. Startwert: dein schwerer Kniebeugensatz.' },
     { lib: 'pushpress', name: 'Schwungdrücken', goal: 'power', muscles: ['fdelt'], secondary: ['triceps', 'quads'], bwPct: 0, step: 2.5, why: 'Kraft aus den Beinen schnell nach oben bringen.' }
   ];
@@ -34,11 +45,23 @@
   /* Vorlagen für einen Trainingstag: passende Hauptmuskeln oder Sprungübungen */
   const TPL = [
     { k: 'push', name: 'Push', m: ['chest', 'fdelt', 'sdelt', 'triceps'], lib: ['dip', 'ohp', 'latraise', 'triext'] },
-    { k: 'pull', name: 'Pull', m: ['lats', 'upback', 'rdelt', 'biceps'], lib: ['pullup', 'row', 'facepull', 'curl'] },
+    { k: 'pull', name: 'Pull', m: ['lats', 'upback', 'rdelt', 'biceps', 'forearms'], lib: ['pullup', 'row', 'facepull', 'curl'] },
     { k: 'beine', name: 'Beine', m: ['quads', 'hams', 'glutes', 'calves'], lib: ['squat', 'rdl', 'calf'] },
     { k: 'ober', name: 'Oberkörper', m: ['chest', 'fdelt', 'sdelt', 'triceps', 'lats', 'upback', 'rdelt', 'biceps'], lib: ['dip', 'pullup', 'row', 'ohp'] },
     { k: 'ganz', name: 'Ganzkörper', m: null, lib: ['squat', 'dip', 'pullup', 'rdl'] },
     { k: 'sprung', name: 'Sprungkraft', jump: true, lib: ['cmj', 'approach', 'block'] }
+  ];
+
+  /* Fertige Wochen. Ziel null: jede Übung behält ihr eigenes Ziel. Montag = 0 */
+  const legs = { name: 'Beine', goal: null, lib: ['plyo', 'hangclean', 'hack', 'legcurl', 'calf'], opt: ['plyo'] };
+  const WEEKS = [
+    { k: 'ppl', name: 'Push, Pull, Beine und EMOM', d: 'So Push, Mo Pull, Di und Sa Beine, Do Oberkörper als EMOM. Fr Volleyball, wenn du spielst', days: {
+      0: { name: 'Pull', goal: null, lib: ['pullup', 'widerow', 'preacher', 'hammer', 'revcurl', 'wrist'] },
+      1: legs,
+      3: { name: 'Oberkörper EMOM', goal: null, lib: ['dip', 'pullup', 'kbshoulder'], emom: 5 },
+      4: { vb: true }, // nur, wenn im Profil Volleyball angehakt ist
+      5: legs,
+      6: { name: 'Push', goal: null, lib: ['dip', 'butterfly', 'tri1', 'latraise', 'kbshoulder'], opt: ['kbshoulder'] } } }
   ];
 
   const EV = { study: 'Studienlage', mixed: 'Teils belegt', rule: 'Faustregel' };
@@ -63,6 +86,8 @@
       { ev: 'study', h: '30–70 % vom 1RM, schnell nach oben', d: 'Mittlere Lasten und die Absicht, so schnell wie möglich zu bewegen, verbessern die Schnellkraft.', s: ['acsm'] },
       { ev: 'study', h: 'Höchstens 24 Wiederholungen', d: 'Sätze mal Wiederholungen pro Übung und Einheit. Die App begrenzt das automatisch.', s: ['acsm'] },
       { ev: 'rule', h: '2,5 Minuten Pause, Schluss bei Tempoverlust', d: 'Praxisregel, damit jede Wiederholung schnell bleibt.', s: [] } ] },
+    { t: 'EMOM', items: [
+      { ev: 'rule', h: 'Jede Minute ein Satz', d: 'Die App schlägt etwa die Hälfte der Wiederholungen vor, die du am Stück schaffst, und steigert um 1, wenn alle Runden klappen. Das ist Praxis, keine Studienempfehlung. EMOM-Sätze zählen nicht zu den 10 Wochensätzen und ersetzen keine Einheit Maximalkraft, weil sie weit weg vom Limit sind.', s: [] } ] },
     { t: 'Sprungkraft und Volleyball', items: [
       { ev: 'study', h: 'Sprungtraining wirkt', d: '14 kontrollierte Studien mit Volleyballern: mittlerer bis großer Zuwachs bei der Sprunghöhe (Effekt 0,82).', s: ['ramirez'] },
       { ev: 'mixed', h: '2× pro Woche, wenige Sprünge', d: 'Die meisten Programme liefen 2× pro Woche. Mehr Einheiten oder rund 160 statt 40 Sprünge pro Einheit brachten keinen klaren Vorteil.', s: ['ramirez'] },
@@ -100,6 +125,6 @@
     watson: { a: 'Watson NF, Badr MS, Belenky G et al.', y: 2015, t: 'Recommended Amount of Sleep for a Healthy Adult: A Joint Consensus Statement of the American Academy of Sleep Medicine and Sleep Research Society', j: 'Sleep 38(6):843–844', u: 'https://doi.org/10.5665/sleep.4716', r: 'Volltext' },
     walsh: { a: 'Walsh NP et al.', y: 2021, t: 'Sleep and the athlete: narrative review and 2021 expert consensus recommendations', j: 'Br J Sports Med', u: 'https://bjsm.bmj.com/node/121079', r: 'Volltext in Auszügen' }
   };
-  root.D = { LIB, TPL, RULES, SOURCES, EV, CHECKED: '22.12.2026' };
+  root.D = { LIB, TPL, WEEKS, RULES, SOURCES, EV, CHECKED: '22.12.2026' };
   if (typeof module !== 'undefined' && module.exports) module.exports = root.D;
 })(typeof window !== 'undefined' ? window : globalThis);
