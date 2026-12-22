@@ -3,7 +3,7 @@
 (function () {
   'use strict';
   const API = 'https://world.openfoodfacts.org/api/v2/product/', SEARCH = 'https://search.openfoodfacts.org/search';
-  const NEED = 'code,product_name,product_name_de,brands,nutriments,serving_quantity,product_quantity';
+  const NEED = 'code,product_name,product_name_de,brands,nutriments,serving_quantity,product_quantity', NEEDS = NEED + ',countries,unique_scans_n';
   const norm = s => String(s).toLowerCase().replace(/ä/g, 'ae').replace(/ö/g, 'oe').replace(/ü/g, 'ue').replace(/ß/g, 'ss').normalize('NFD').replace(/[\u0300-\u036f]/g, '');
   const num = (v, a, b) => { const n = typeof v === 'string' && v.trim() ? Number(v) : v; return typeof n === 'number' && isFinite(n) && n >= a && n <= b ? n : null; };
   const text = (v, n) => typeof v === 'string' ? v.replace(/[\u0000-\u001f\u007f\u200b-\u200f\u202a-\u202e\u2066-\u2069]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, n) : '';
@@ -14,7 +14,46 @@
     const b = Array.isArray(d.brands) ? d.brands[0] : typeof d.brands === 'string' ? d.brands.split(',')[0] : '';
     return { name: text(d.product_name_de, 60) || text(d.product_name, 60), brand: text(b, 40).replace(/^[a-z]{2}:/, '').replace(/(^|[\s-])(\p{Ll})/gu, (_, a, x) => a + x.toUpperCase()), p: num(n.proteins_100g, 0, 100), k: kc != null ? kc : kj != null ? kj / 4.184 : null, c: num(n.carbohydrates_100g, 0, 100), f: num(n.fat_100g, 0, 100), b: num(n.fiber_100g, 0, 100), veg: num(n['fruits-vegetables-legumes-estimate-from-ingredients_100g'], 50, 100) != null, serv: num(d.serving_quantity, 1, 2000), pack: num(d.product_quantity, 1, 5000) };
   };
-  const basics = (list, q) => { const w = norm(q).split(/[^a-z0-9]+/).filter(Boolean); return w.length ? list.filter(f => { const t = norm(f[0] + ' ' + (f[5] || '')); return w.every(x => t.includes(x)); }).sort((a, b) => norm(b[0]).startsWith(w[0]) - norm(a[0]).startsWith(w[0])).slice(0, 8).map(f => ({ name: f[0], brand: '', p: f[1], k: f[2], c: f[6], f: f[7], b: f[8], veg: !!f[9], serv: f[3] || null, unit: f[4] || '', pack: null, basic: true })) : []; };
+  /* ---------- Suche in den eingebauten Listen ----------
+     Österreichische Wörter finden auch die deutschen Einträge der Nährwerttabelle, Mehrzahl und kleine Endungen stören nicht. */
+  const AT = [['palatschinke', 'pfannkuchen'], ['semmel', 'broetchen'], ['weckerl', 'broetchen'], ['topfen', 'quark'], ['erdaepfel', 'kartoffel'], ['paradeiser', 'tomate'], ['faschierte', 'hackfleisch'], ['marille', 'aprikose'], ['zwetschke', 'pflaume'], ['kren', 'meerrettich'], ['schlagobers', 'schlagsahne'], ['obers', 'sahne'], ['karfiol', 'blumenkohl'], ['fisole', 'gruene bohne'], ['melanzani', 'aubergine'], ['kukuruz', 'mais'], ['ribisel', 'johannisbeere'], ['vogerlsalat', 'feldsalat'], ['eierschwammerl', 'pfifferling'], ['schwammerl', 'pilz'], ['hendl', 'haehnchen'], ['huhn', 'haehnchen'], ['huehner', 'haehnchen'], ['nockerl', 'spaetzle'], ['rotkraut', 'rotkohl'], ['weisskraut', 'weisskohl'], ['eierspeise', 'ruehrei'], ['laibchen', 'frikadelle'], ['stelze', 'haxe'], ['blunzn', 'blutwurst'], ['ribiselmarmelade', 'konfituere'], ['marmelade', 'konfituere'], ['brokkoli', 'broccoli'], ['jogurt', 'joghurt'], ['kebap', 'kebab'], ['gspritzt', 'schorle'], ['gespritzt', 'schorle'], ['haxerl', 'keule'], ['germ', 'hefe'], ['biskotte', 'loeffelbiskuit'], ['schweins', 'schweine'], ['kipferl', 'hoernchen'], ['rote ruebe', 'rote bete']];
+  const words = s => norm(s).split(/[^a-z0-9]+/).filter(Boolean);
+  const forms = (w, loose) => { const l = [w]; for (const [a, b] of AT) if (w.includes(a)) l.push(w.replace(a, b)); if (loose) for (const x of l.slice()) { const y = x.replace(/(en|er|e|n|s|l)$/, ''); if (y !== x && y.length > 4) l.push(y); } return l; };
+  const entry = f => ({ name: f[0], brand: '', p: f[1], k: f[2], c: f[6], f: f[7], b: f[8], veg: !!f[9], serv: f[3] || null, unit: f[4] || '', pack: null, basic: true });
+  const table = text => text.split('\n').map(l => { const [name, p, k, c, f, b, v] = l.split('|'), n = x => x === '' ? null : +x; return { name, brand: '', p: n(p), k: n(k), c: n(c), f: n(f), b: n(b), veg: v === '1', serv: null, unit: '', pack: null, basic: true }; });
+  /* Treffer am Wortanfang zählen mehr als mitten im Wort, die eigene Liste mehr als die große Tabelle, kurze Namen mehr als lange. */
+  const score = (t, ws, own, name) => {
+    let s = (own ? 14 : 0) - name.length / 12 - (/\broh$/.test(name) ? 1 : 0);
+    for (const fs of ws) {
+      let m = 0;
+      for (const x of fs) { const p = (' ' + t + ' ').indexOf(' ' + x), whole = (' ' + t + ' ').includes(' ' + x + ' ');
+        m = Math.max(m, p === 0 ? (whole ? 38 : 30) : p > 0 ? (whole ? 30 : 20) : x.length > 3 && (t + ' ').includes(x + ' ') ? 18 : x.length > 3 && t.includes(x) ? 6 : 0); }
+      if (!m) return 0; s += m;
+    }
+    return s;
+  };
+  // Für Tippfehler: Doppelbuchstaben und stummes h weg, „ie“ wie „i“
+  const plain = s => s.replace(/([a-z])\1/g, '$1').replace(/([gtr])h/g, '$1').replace(/ie/g, 'i');
+  const cache = new WeakMap(), keyed = (l, f) => { let c = cache.get(l); if (!c) cache.set(l, c = l.map(f)); return c; };
+  const same = f => [f.k, Math.round(f.p), Math.round(f.c), Math.round(f.f)].join();
+  const basics = (list, q, big) => {
+    const w = words(q); if (!w.length) return [];
+    const own = keyed(list, x => ({ f: entry(x), t: words(x[0] + ' ' + (x[5] || '')).join(' '), own: true })), all = big ? own.concat(keyed(big, f => ({ f, t: words(f.name).join(' '), own: false }))) : own;
+    for (const loose of [false, true]) {
+      const ws = w.map(x => { const l = forms(x, loose); return loose ? l.map(plain) : l; }), seen = new Set();
+      const hit = all.map(e => [score(loose ? plain(e.t) : e.t, ws, e.own, e.f.name), e]).filter(x => x[0] > 0).sort((a, b) => b[0] - a[0]);
+      for (const [, e] of hit) if (e.own) seen.add(same(e.f));
+      if (hit.length) return hit.filter(([, e]) => e.own || !seen.has(same(e.f))).slice(0, 60).map(([, e]) => e.f); // gleiche Werte stehen schon in der eigenen Liste
+    }
+    return [];
+  };
+  /* Produkte ordnen: passender Name, vollständige Werte, in Österreich verkauft und oft gescannt zuerst. Fast gleiche Einträge nur einmal. */
+  const rank = (hits, q) => {
+    const w = norm(q).trim(), seen = new Set();
+    return hits.filter(Boolean).map(h => { const f = product(h); if (!f || !f.name || f.p == null) return null; const n = norm(f.name).trim(), at = [].concat(h.countries || []).some(x => /austria|österreich/i.test(x));
+      return [(n === w ? 4 : n.startsWith(w) ? 2 : 0) + (at ? 3 : 0) + (f.k != null && f.c != null && f.f != null ? 2 : 0) + Math.log2(1 + (num(h.unique_scans_n, 0, 1e9) || 0)), f]; }).filter(Boolean).sort((a, b) => b[0] - a[0]).map(x => x[1])
+      .filter(f => { const k = norm(f.name) + '|' + Math.round(f.p) + '|' + (f.k == null ? '' : Math.round(f.k / 10)); return !seen.has(k) && seen.add(k); }).slice(0, 24);
+  };
   /* Prüfziffer von EAN-8, UPC-A und EAN-13 */
   const isCode = c => /^(\d{8}|\d{12}|\d{13})$/.test(c) && [...c].reverse().reduce((a, x, i) => a + x * (i % 2 ? 3 : 1), 0) % 10 === 0;
 
@@ -173,7 +212,7 @@
       else if (fd.only) { keep(f); save(); back(); }
       else { if ($('#f-keep').checked) keep(f); eat(f); }
     }
-    let q = '', hits = null, msg = '', busy = false, run = 0, cur = null, from = 'fsearch';
+    let more = false, q = '', hits = null, msg = '', busy = false, run = 0, cur = null, from = 'fsearch';
     const get = async url => {
       if (navigator.onLine === false) throw new Error('Dafür brauchst du Internet. Einfache Lebensmittel findest du auch offline.');
       const c = new AbortController(), t = setTimeout(() => c.abort(), 12000);
@@ -188,28 +227,32 @@
     };
     const per = f => nf(r1(f.p)) + ' g Protein' + (f.k == null ? '' : ', ' + nf(Math.round(f.k)) + ' kcal') + ' je 100 g';
     const line = (f, i) => `<button class="mrow" data-a="fpick" data-v="${i}"><span class="grow">${esc(f.name)}<span class="small mute" style="display:block">${esc(f.brand ? f.brand + ' · ' : '')}${per(f)}</span></span><span class="mute" aria-hidden="true">›</span></button>`;
-    let shown = [];
+    let shown = [], big = null, bigLoad = null;
+    /* Die große Nährwerttabelle erst laden, wenn jemand sucht. Klappt es nicht, bleibt die eigene Liste. */
+    const loadBig = () => { if (!bigLoad) bigLoad = new Promise((ok, no) => { if (window.D.BLS) return ok(); const s = document.createElement('script'); s.src = 'lebensmittel.js'; s.onload = ok; s.onerror = no; document.head.append(s); }).then(() => { big = table(window.D.BLS); if (from === 'fsearch' && q) results(); }).catch(() => { bigLoad = null; }); };
     function results() {
       const box = $('#fs-out'); if (!box) return;
-      const own = basics(app.basics, q); shown = [...own, ...(hits || [])];
-      box.innerHTML = (own.length ? `<h3 class="sec">Einfache Lebensmittel</h3><div class="menu">${own.map(line).join('')}</div>` : '') +
-        (busy ? '<p class="mute" style="margin-top:16px">Suche läuft …</p>' : msg ? `<p class="err" role="alert">${esc(msg)}</p>` : hits ? `<h3 class="sec">Produkte</h3>${hits.length ? `<div class="menu">${hits.map((f, i) => line(f, own.length + i)).join('')}</div>` : '<p class="mute">Nichts gefunden. Probier ein anderes Wort.</p>'}` : '') +
-        `<button class="btn" style="margin-top:14px" data-a="fnew">Selbst eintragen</button><p class="small mute" style="margin-top:12px">Einfache Lebensmittel sind ungefähre Werte. Produkte kommen von Open Food Facts, einer freien Datenbank. Jeder kann dort eintragen, vergleich im Zweifel mit der Packung.</p>`;
+      const all = basics(app.basics, q, big), own = more ? all : all.slice(0, 6); shown = [...own, ...(hits || [])];
+      box.innerHTML = (own.length ? `<h3 class="sec">Lebensmittel und Gerichte</h3><div class="menu">${own.map(line).join('')}</div>${all.length > own.length ? `<button class="txt" data-a="fmore">${all.length - own.length} weitere anzeigen</button>` : ''}` : '') +
+        (busy ? '<p class="mute" style="margin-top:16px">Suche läuft …</p>' : msg ? `<p class="err" role="alert">${esc(msg)}</p>` : hits ? `<h3 class="sec">Produkte</h3>${hits.length ? `<div class="menu">${hits.map((f, i) => line(f, own.length + i)).join('')}</div>` : '<p class="mute">Nichts gefunden. Probier ein anderes Wort.</p>'}` : q.trim().length > 1 ? '<p class="small mute" style="margin-top:14px">Marken wie Snickers findest du mit „Suchen“.</p>' : '') +
+        `<button class="btn" style="margin-top:14px" data-a="fnew">Selbst eintragen</button><p class="small mute" style="margin-top:12px">Lebensmittel und Gerichte: Durchschnittswerte, überwiegend aus dem Bundeslebensmittelschlüssel 4.0 (Max Rubner-Institut, CC BY 4.0, gekürzt und gerundet). Portionen sind Faustregeln. Produkte kommen von Open Food Facts, einer freien Datenbank. Jeder kann dort eintragen, vergleich im Zweifel mit der Packung.</p>`;
     }
     function searchSheet() {
-      run++; busy = false; from = 'fsearch';
+      run++; busy = false; from = 'fsearch'; loadBig();
       openSheet(head('Lebensmittel suchen', ['fback']) + `<form id="fs-form"><label class="f" style="margin-top:0"><span>Name oder Barcode-Nummer</span><input id="fs-q" type="text" enterkeyhint="search" maxlength="60" autocomplete="off" placeholder="zum Beispiel Skyr" value="${esc(q)}"></label><button class="btn pri" style="margin-top:12px" type="submit">Suchen</button></form><div id="fs-out"></div>`);
       results();
     }
     async function search() {
       const i = $('#fs-q'); if (!i) return; q = i.value.trim(); i.blur(); const me = ++run;
       const digits = q.replace(/\s/g, ''); if (/^\d{8,13}$/.test(digits)) return lookup(digits, 'fsearch');
-      const words = q.replace(/[^\p{L}\p{N}%,]+/gu, ' ').trim(); hits = null; msg = '';
-      if (words.length < 2) { msg = 'Schreib mindestens 2 Buchstaben.'; return results(); }
+      const text = q.replace(/[^\p{L}\p{N}%,]+/gu, ' ').trim(); hits = null; msg = '';
+      if (text.length < 2) { msg = 'Schreib mindestens 2 Buchstaben.'; return results(); }
       busy = true; results();
       try {
-        const r = await get(SEARCH + '?q=' + encodeURIComponent(words) + '&langs=de&page_size=24&fields=' + NEED); if (me !== run) return;
-        const seen = new Set(); hits = (r && Array.isArray(r.hits) ? r.hits : []).map(product).filter(f => { if (!f || !f.name || f.p == null) return false; const k = norm(f.name + f.brand + r1(f.p)); return !seen.has(k) && seen.add(k); });
+        // Zwei Abfragen: in Österreich verkaufte Produkte und alle, jeweils die meistgescannten zuerst.
+        const ask = x => get(SEARCH + '?q=' + encodeURIComponent(x) + '&langs=de&page_size=40&sort_by=-unique_scans_n&fields=' + NEEDS).then(r => r && Array.isArray(r.hits) ? r.hits : []);
+        const [at, all] = await Promise.all([ask(text + ' countries:"en:austria"').catch(() => []), ask(text)]); if (me !== run) return;
+        hits = rank([...at, ...all], text);
       } catch (e) { if (me !== run) return; msg = e.message; }
       busy = false; results();
     }
@@ -273,7 +316,7 @@
       } catch (e) { off(); say(e.name === 'NotAllowedError' ? 'Gymmie darf die Kamera nicht benutzen. Erlaub sie in den Einstellungen deines Handys oder Browsers.' : 'Die Kamera ist gerade nicht verfügbar. Du kannst die Nummer eintippen.'); }
     }
     document.addEventListener('submit', e => { if (e.target.id === 'fs-form') { e.preventDefault(); search(); } });
-    document.addEventListener('input', e => { if (e.target.id === 'fs-q') { q = e.target.value; run++; busy = false; hits = null; msg = ''; results(); } if (e.target.id === 'fp-g') show(); if (/^kc-[aspdh]$/.test(e.target.id)) estimate(); });
+    document.addEventListener('input', e => { if (e.target.id === 'fs-q') { q = e.target.value; more = false; run++; busy = false; hits = null; msg = ''; results(); } if (e.target.id === 'fp-g') show(); if (/^kc-[aspdh]$/.test(e.target.id)) estimate(); });
     return { day: daySheet, actions: {
       kcal: v => { fromProfile = v === 'profil'; kcalSheet(); }, kback: () => kcalBack(), ksave: kcalSave, koff: () => { Object.assign(set(), { kcalGoal: null, kcalAt: null, kcalLow: null }); save(); kcalBack(); }, kuse: () => { if (plan && plan.kcal) store(plan.kcal, plan.low, protFor(plan.p)); },
       kaims: aimSheet, kaim: planSheet, kview: kcalView, kweigh: weigh, kadapt: v => { Object.assign(set(), { kcalGoal: +v, kcalAt: app.today() }); save(); kcalView(); toast('Ziel geändert'); },
@@ -284,7 +327,7 @@
       fmerge: () => { const l = eaten().filter(f => slotOf(f) === slot), t = total(l), o = { name: 'Mein ' + SLOT[slot].replace('Snacks', 'Snack'), p: t.p, k: t.miss.k ? null : t.k, v: t.v }; for (const k of ['c', 'f', 'b']) if (!t.miss[k]) o[k] = t[k]; foodSheet(o, true); },
       fkill: () => { const l = app.state().foods, i = l.findIndex(x => x.id === fd.id), f = l[i]; if (!f) return; l.splice(i, 1); save(); closeSheet(); toast(f.name + ' gelöscht', 'Rückgängig', () => { app.state().foods.splice(i, 0, f); save(); back(); }); },
       fsearch: searchSheet, fscan: scanSheet, fpick: v => { const f = shown[+v]; if (f) { from = 'fsearch'; run++; portion(f); } },
-      fopen: () => { q = ''; hits = null; msg = ''; searchSheet(); }, fown: () => foodSheet({ name: cur ? cur.name : '', p: null, k: null }),
+      fmore: () => { const y = sheet.scrollTop; more = true; results(); sheet.scrollTop = y; }, fopen: () => { more = false; q = ''; hits = null; msg = ''; searchSheet(); }, fown: () => foodSheet({ name: cur ? cur.name : '', p: null, k: null }),
       fgram: v => { $('#fp-g').value = nf(+v); show(); },
       feat: () => {
         const c = calc(), bad = t => { $('#fp-err').textContent = t; $('#fp-err').hidden = false; };
@@ -295,5 +338,5 @@
       }
     } };
   }
-  window.Food = { create, product, basics, isCode, total, plate, tip };
+  window.Food = { create, product, basics, table, rank, isCode, total, plate, tip };
 })();
