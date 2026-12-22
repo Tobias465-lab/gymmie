@@ -1,4 +1,4 @@
-const VERSION = 6; // Bei jeder Änderung an der App um 1 erhöhen, sonst behalten Handys die alte Fassung.
+const VERSION = 7; // Bei jeder Änderung an der App um 1 erhöhen, sonst behalten Handys die alte Fassung.
 const PREFIX = 'gymmie-app-';
 const CACHE = PREFIX + VERSION;
 const FILES = ['./', 'style.css', 'logic.js', 'data.js', 'app.js', 'manifest.webmanifest',
@@ -6,7 +6,12 @@ const FILES = ['./', 'style.css', 'logic.js', 'data.js', 'app.js', 'manifest.web
   'rang-1-bronze.png', 'rang-2-silber.png', 'rang-3-gold.png', 'rang-4-platin.png', 'rang-5-diamant.png', 'rang-6-master.png', 'rang-7-gymmie.png'];
 
 self.addEventListener('install', e => e.waitUntil(
-  caches.open(CACHE).then(c => c.addAll(FILES.map(f => new Request(f, { cache: 'reload' }))))));
+  // Die Versionsnummer in der Adresse umgeht alte Kopien im Zwischenspeicher des Servers.
+  caches.open(CACHE).then(c => Promise.all(FILES.map(async f => {
+    const r = await fetch(f + '?v=' + VERSION, { cache: 'reload' });
+    if (!r.ok) throw new Error(f + ': ' + r.status);
+    await c.put(f, r);
+  })))));
 self.addEventListener('activate', e => e.waitUntil(
   caches.keys().then(ks => Promise.all(ks.filter(k => k.startsWith(PREFIX) && k !== CACHE).map(k => caches.delete(k)))).then(() => self.clients.claim())));
 self.addEventListener('message', e => { if (e.data === 'update') self.skipWaiting(); });
