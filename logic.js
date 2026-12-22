@@ -201,6 +201,22 @@
     return out;
   };
 
+  /* „Letztes Mal“ für Satz n (ab 0): der gleiche Satz aus der letzten Einheit mit demselben Ziel, dazu der Verlauf als Notiz.
+     groups: je Gewicht ein Eintrag { w, r, d }, d sind die Schritte danach (+1, 0, −1). Ist heute schon ein anderes Gewicht dran, zählt der letzte Satz von heute.
+     next: neues Gewicht, sobald die Obergrenze erreicht ist. */
+  const recall = (st, ex, today, n, p) => {
+    const c = cfg(st, ex), ses = sessionsOf(st, ex.id, today).map(h => h.sets.filter(s => goalOf(ex, s) === ex.goal)).filter(l => l.length); if (!ses.length) return null;
+    const old = ses[ses.length - 1], last = old[Math.min(n, old.length - 1)], mine = setsOf(st, ex.id).filter(s => s.date === today && goalOf(ex, s) === ex.goal).sort((a, b) => a.ts - b.ts), now = mine[mine.length - 1];
+    const groups = [];
+    for (const l of ses) { const s = l[n]; if (!s) continue; const g = groups[groups.length - 1]; if (g && g.w === s.weight) { g.d.push(s.reps - g.end); g.end = s.reps; } else groups.push({ w: s.weight, r: s.reps, end: s.reps, d: [] }); }
+    const own = now && now.weight !== last.weight ? now : null, ref = own || last, out = { ref, n: own ? mine.length : Math.min(n, old.length - 1) + 1, now: !!own, groups, max: c.repMax, next: null };
+    if (!own && ex.goal !== 'jump' && (ref.reps >= c.repMax || (p && p.kind === 'up'))) {
+      const up = p && p.kind === 'up', bw = bwAt(st, today), w = up ? p.ext : rnd(ref.weight + c.step, .01, 'near'), load = setLoad(ex, { weight: w, bw });
+      out.next = { w, r: up ? p.reps : p && p.e1 && c.rir != null && load > 0 ? clamp(Math.floor(maxReps(p.e1, load) + .3) - c.rir, c.repMin, c.repMax) : c.repMin };
+    }
+    return out;
+  };
+
   function loadPlan(st, ex, today, c, own, todays, hist, est, out, lastAny) {
     const min = share(ex) ? -Math.max(0, own - 1) : 0;
     const strength = ex.goal === 'strength';
@@ -743,7 +759,7 @@
     return o;
   };
 
-  const L = { KCAL, AIMS, energy, kcalPlan, kcalCheck, proteinDay, proteinMonth, SPORTS, gameSport, sportsOf, setSports, DAYS, wd, eff, goalOf, restDay, isRest, full, dayPlan, dayItems, emomItems, isBody, emomSets, trainState, proteinGoal, goals, okList, sync, dayStreak, planHints, GOALS, REP_LIMITS, MUSCLES, HELP, WEEK_SETS, WEEK_DAYS, RANKS, RP, isQuality, dstr, pdate, addDays, diffDays, weekStart, isDate, factor, maxReps, bwAt, share, setLoad, setE1, setsOf, sessionsOf, estimate, cfg, plan, status, queue, weekMuscles, weekSets, series, stalled, points, WP, weekScore, trained, settle, rankOf, streak, exRank, uid, blank, clean, merge, nf, kgx, jumpCap, contactsOn, rnd };
+  const L = { KCAL, AIMS, energy, kcalPlan, kcalCheck, recall, proteinDay, proteinMonth, SPORTS, gameSport, sportsOf, setSports, DAYS, wd, eff, goalOf, restDay, isRest, full, dayPlan, dayItems, emomItems, isBody, emomSets, trainState, proteinGoal, goals, okList, sync, dayStreak, planHints, GOALS, REP_LIMITS, MUSCLES, HELP, WEEK_SETS, WEEK_DAYS, RANKS, RP, isQuality, dstr, pdate, addDays, diffDays, weekStart, isDate, factor, maxReps, bwAt, share, setLoad, setE1, setsOf, sessionsOf, estimate, cfg, plan, status, queue, weekMuscles, weekSets, series, stalled, points, WP, weekScore, trained, settle, rankOf, streak, exRank, uid, blank, clean, merge, nf, kgx, jumpCap, contactsOn, rnd };
   root.L = L;
   if (typeof module !== 'undefined' && module.exports) module.exports = L;
 })(typeof window !== 'undefined' ? window : globalThis);
