@@ -181,6 +181,10 @@ details.meter>summary{display:block;min-height:0;font-weight:400;color:inherit}d
 @media(max-width:350px){.tiles{gap:8px}.tiles span{font-size:11.5px}}
 .tiles .txt{min-height:28px;font-size:13px;text-align:left;padding:0}
 .tiles .nm{min-height:28px;display:flex!important;align-items:center;margin-top:0!important}
+.cal{display:grid;grid-template-columns:repeat(7,1fr);gap:6px;text-align:center}.cal span{font-size:13px;color:var(--mute)}
+.cal button{aspect-ratio:1/1.12;border-radius:12px;background:var(--card);font:600 17px/1.1 var(--num);display:flex;flex-direction:column;align-items:center;justify-content:center;min-width:0}.cal i{font:600 10.5px/1.2 system-ui,sans-serif;margin-top:2px}
+.cal .done{background:var(--good);color:var(--bg)}.cal .part{background:color-mix(in srgb,var(--good) 24%,var(--card))}.cal .now{box-shadow:0 0 0 2px var(--ink)}.cal :disabled{opacity:.35}
+.calh{display:flex;align-items:center;justify-content:space-between;margin-bottom:10px}.calh button{display:grid;place-items:center;padding:0;width:44px;height:44px;border-radius:50%;background:var(--card);font-size:22px}.calh button:disabled{opacity:.3}
 /* Körperansicht: Rangfarben passend zu den Abzeichen */
 :root{--skin:#232d4b;--kf0:#3d4a70;--r0:#b9703f;--r1:#bcc5d2;--r2:#f0b71c;--r3:#45c3ad;--r4:#4a8dff;--r5:#a56bf2;--r6:#ff5fa2}
 :root[data-theme=light]{--skin:#dde4f2;--kf0:#bcc7dd;--r0:#a8602f;--r1:#7f8a9c;--r2:#dfa100;--r3:#1c9c86;--r4:#2563d9;--r5:#8a45e0;--r6:#d6266f}

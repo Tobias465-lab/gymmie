@@ -474,12 +474,58 @@
     const rest = (.047 * kg + mix(1.009, 0) - .01452 * age + 3.21) * 239;
     const min = Math.max(KCAL[0], r50(rest)); return { need: Math.max(min, r50(rest * p)), min };
   };
+  /* Ziel fürs Gewicht. f: Aufschlag auf den Bedarf, w: Veränderung pro Woche in % des Körpergewichts, die dazu passt, p: Protein in g pro kg.
+     Zunehmen 10 bis 20 % mehr und 0,25 bis 0,5 % pro Woche nach Iraki 2019. Muskelaufbau am unteren Ende, weil ein großer Überschuss vor allem Fett brachte (Helms 2023).
+     Abnehmen höchstens 500 kcal weniger (Murphy 2022) mit mehr Protein (Hector 2018). Die übrigen Grenzen sind Faustregeln. */
+  const AIMS = {
+    gain: { n: 'Zunehmen', d: 'Mehr Gewicht und Muskeln, etwas Fett gehört dazu', f: 1.15, w: [.25, .5], p: 1.6 },
+    muscle: { n: 'Muskeln aufbauen', d: 'Langsam zunehmen, möglichst wenig Fett', f: 1.1, w: [.1, .4], p: 1.6 },
+    hold: { n: 'Gewicht halten und Muskeln aufbauen', d: 'Gleiches Gewicht, dabei stärker werden', f: 1, w: [-.25, .25], p: 1.6 },
+    cut: { n: 'Abnehmen', d: 'Langsam Fett verlieren, Muskeln behalten', f: .85, w: [-1, -.25], p: 2 }
+  };
+  const r50 = v => Math.round(v / 50) * 50, bmi = (kg, cm) => cm ? kg / (cm / 100) ** 2 : null;
+  /* e: Ergebnis von energy. low ist der Wert, unter den Gymmie von sich aus nie geht. Kein Minus unter 18 und bei niedrigem Gewicht (BMI unter 20, Faustregel mit Abstand zu 18,5). */
+  const kcalPlan = (e, { aim, age, kg, height }) => {
+    const a = AIMS[aim], b = bmi(kg, height); if (!e || !a) return null;
+    const why = age < 18 ? 'teen' : b != null && b < 20 ? 'light' : null, low = why ? e.need : e.min;
+    if (aim === 'cut' && !why && b == null) return { ask: true };
+    const cut = aim === 'cut' && !why, kcal = cut ? Math.max(e.min, r50(e.need - Math.min(500, e.need * .15))) : aim === 'cut' ? e.need : r50(e.need * a.f);
+    return { kcal, diff: kcal - e.need, low, why, p: cut && b < 30 ? a.p : 1.6, big: cut && b >= 30 };
+  };
+  /* Prüft das Ziel am eigenen Gewichtsverlauf der letzten 4 Wochen. Ändert nichts, schlägt nur vor. */
+  const kcalCheck = (st, date) => {
+    const g = st.settings, a = AIMS[g.aim]; if (!a || !g.kcalGoal || !g.kcalAt) return null;
+    const from = g.kcalAt > addDays(date, -28) ? g.kcalAt : addDays(date, -28), ws = st.profile.weights.filter(w => w.date >= from && w.date <= date).sort((x, y) => x.date < y.date ? -1 : 1), span = ws.length ? diffDays(ws[0].date, ws[ws.length - 1].date) : 0;
+    if (ws.length < 4 || span < 14) return { s: 'wait', n: Math.max(0, 4 - ws.length), days: Math.max(0, 14 - span) };
+    const xs = ws.map(w => diffDays(ws[0].date, w.date)), mx = xs.reduce((p, c) => p + c, 0) / xs.length, my = ws.reduce((p, w) => p + w.kg, 0) / ws.length;
+    const rate = xs.reduce((p, x, i) => p + (x - mx) * (ws[i].kg - my), 0) / xs.reduce((p, x) => p + (x - mx) ** 2, 0) * 7 / my * 100, kg = rnd(rate * my / 100, .1), b = bmi(my, st.profile.height);
+    if (g.aim === 'cut' && b != null && b < 20) return { s: 'light', kg };
+    const dir = rate < a.w[0] ? 1 : rate > a.w[1] ? -1 : 0; if (!dir) return { s: 'ok', kg };
+    const eaten = []; for (let d = from; d < date; d = addDays(d, 1)) { const l = (st.days[d] && st.days[d].food) || []; if (l.length && l.every(f => f.k != null)) eaten.push(l.reduce((p, f) => p + f.k, 0)); }
+    const avg = eaten.length >= 5 ? eaten.reduce((p, c) => p + c, 0) / eaten.length : null;
+    if (avg != null && (g.kcalGoal - avg) * dir > g.kcalGoal * .1) return { s: 'eat', kg, avg: r50(avg) };
+    const to = Math.min(KCAL[1], Math.max(dir < 0 ? g.kcalLow || g.kcalGoal : 0, g.kcalGoal + dir * Math.min(200, Math.max(100, r50(g.kcalGoal * .05)))));
+    return dir * (to - g.kcalGoal) > 0 ? { s: 'change', kg, to, dir } : { s: 'limit', kg };
+  };
+  /* Kalender beim Essen: Protein eines Tages, gemessen am Ziel, das damals galt. */
+  const proteinDay = (st, date, today) => {
+    const r = st.days[date] || {}, goal = (date < addDays(today, -1) && r.pg) || proteinGoal(st, date), v = r.protein || 0;
+    return { v, goal, ok: v > 0 && (v >= goal || !!(r.ok && r.ok[2])), any: v > 0 };
+  };
+  const proteinMonth = (st, month, today) => {
+    const first = Object.keys(st.days).filter(d => st.days[d].protein > 0).sort()[0], o = { days: [], ok: 0, any: 0, of: 0, avg: null }; let sum = 0;
+    for (let d = month + '-01'; d.slice(0, 7) === month; d = addDays(d, 1)) {
+      const x = { date: d, future: d > today, ...proteinDay(st, d, today) }; o.days.push(x);
+      if (x.any) { o.any++; sum += x.v; } if (x.ok) o.ok++; if (first && d >= first && d <= today && (d < today || x.any)) o.of++;
+    }
+    if (o.any) o.avg = Math.round(sum / o.any); return o;
+  };
   const okList = (st, date) => { const g = goals(st, date); return [g.train.ok, g.sleep.ok, g.protein.ok]; };
   /* Nach jeder Änderung aufrufen: hält das Ergebnis von heute (oder gestern) fest. */
   const sync = (st, date) => {
     const had = st.days[date];
     if (!had && !st.sets.some(s => s.date === date) && !(st.games || []).some(g => g.date === date)) return;
-    st.days[date] = { sleep: null, protein: null, fin: false, swap: null, ...had, ok: okList(st, date) };
+    st.days[date] = { sleep: null, protein: null, fin: false, swap: null, ...had, pg: proteinGoal(st, date), ok: okList(st, date) };
   };
   /* Serie: Tage in Folge mit allen 3 Zielen. Alle 7 Tage gibt es einen Joker (höchstens 2), der einen verpassten Tag rettet. */
   const dayStreak = (st, today) => {
@@ -614,7 +660,7 @@
 
   /* ---------- Daten prüfen (Laden und Import) ---------- */
   const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 9);
-  const blank = () => ({ app: 'gymmie', version: 3, profile: { height: null, trainingAge: null, reach: null, volleyball: false, weights: [] }, exercises: [], sets: [], games: [], foods: [], plan: null, days: {}, weekGoal: {}, settings: { sports: null, from: null, base: 0, theme: 'dark', lastExport: null, rankSeen: 0, sound: true, sleepGoal: 8, proteinPerKg: 1.6, kcalGoal: null } });
+  const blank = () => ({ app: 'gymmie', version: 3, profile: { height: null, trainingAge: null, reach: null, volleyball: false, weights: [] }, exercises: [], sets: [], games: [], foods: [], plan: null, days: {}, weekGoal: {}, settings: { sports: null, from: null, base: 0, theme: 'dark', lastExport: null, rankSeen: 0, sound: true, sleepGoal: 8, proteinPerKg: 1.6, kcalGoal: null, aim: null, kcalAt: null, kcalLow: null } });
   const num = (v, a, b) => typeof v === 'number' && isFinite(v) && v >= a && v <= b ? v : null;
   const str = (v, n) => typeof v === 'string' ? v.slice(0, n) : '';
   const clean = raw => {
@@ -668,6 +714,7 @@
     if (raw.days && typeof raw.days === 'object') for (const k of Object.keys(raw.days)) {
       const d = raw.days[k]; if (!isDate(k) || !d || typeof d !== 'object') { dropped++; continue; }
       o.days[k] = { sleep: num(d.sleep, 0, 24), protein: num(d.protein, 0, 1000), fin: !!d.fin, swap: Number.isInteger(d.swap) ? num(d.swap, 0, 6) : null, ok: Array.isArray(d.ok) && d.ok.length === 3 ? d.ok.map(Boolean) : [false, false, false] };
+      if (num(d.pg, 1, 1200)) o.days[k].pg = num(d.pg, 1, 1200);
       if (d.foto) o.days[k].foto = true;
       if (Array.isArray(d.food)) { const l = d.food.map(cleanFood).filter(Boolean).slice(0, 60); if (l.length) o.days[k].food = l; }
       if (d.one && typeof d.one === 'object') o.days[k].one = cleanDay(d.one);
@@ -675,7 +722,7 @@
     const isWeek = d => isDate(d) && weekStart(d) === d, wg = raw.weekGoal;
     if (wg && typeof wg === 'object') for (const k of Object.keys(wg)) if (isWeek(k) && Number.isInteger(wg[k]) && num(wg[k], 3, 5)) o.weekGoal[k] = wg[k];
     const t = raw.settings || {};
-    o.settings = { sports: Array.isArray(t.sports) ? Object.keys(SPORTS).filter(k => t.sports.includes(k)) : sportsUsed(o), from: isWeek(t.from) ? t.from : null, base: isWeek(t.from) ? num(t.base, 0, 1e7) || 0 : 0, theme: ['dark', 'light', 'auto'].includes(t.theme) ? t.theme : 'dark', lastExport: isDate(t.lastExport) ? t.lastExport : null, rankSeen: num(t.rankSeen, 0, 6) || 0, sound: t.sound !== false, sleepGoal: num(t.sleepGoal, 5, 12) || 8, proteinPerKg: num(t.proteinPerKg, 0.8, 3) || 1.6, kcalGoal: num(t.kcalGoal, KCAL[0], KCAL[1]) };
+    o.settings = { sports: Array.isArray(t.sports) ? Object.keys(SPORTS).filter(k => t.sports.includes(k)) : sportsUsed(o), from: isWeek(t.from) ? t.from : null, base: isWeek(t.from) ? num(t.base, 0, 1e7) || 0 : 0, theme: ['dark', 'light', 'auto'].includes(t.theme) ? t.theme : 'dark', lastExport: isDate(t.lastExport) ? t.lastExport : null, rankSeen: num(t.rankSeen, 0, 6) || 0, sound: t.sound !== false, sleepGoal: num(t.sleepGoal, 5, 12) || 8, proteinPerKg: num(t.proteinPerKg, 0.8, 3) || 1.6, kcalGoal: num(t.kcalGoal, KCAL[0], KCAL[1]), aim: Object.prototype.hasOwnProperty.call(AIMS, t.aim) ? t.aim : null, kcalAt: isDate(t.kcalAt) ? t.kcalAt : null, kcalLow: num(t.kcalLow, KCAL[0], KCAL[1]) };
     return { state: o, dropped };
   };
   /* Zusammenführen: Vorhandenes bleibt, Neues kommt dazu. */
@@ -696,7 +743,7 @@
     return o;
   };
 
-  const L = { KCAL, energy, SPORTS, gameSport, sportsOf, setSports, DAYS, wd, eff, goalOf, restDay, isRest, full, dayPlan, dayItems, emomItems, isBody, emomSets, trainState, proteinGoal, goals, okList, sync, dayStreak, planHints, GOALS, REP_LIMITS, MUSCLES, HELP, WEEK_SETS, WEEK_DAYS, RANKS, RP, isQuality, dstr, pdate, addDays, diffDays, weekStart, isDate, factor, maxReps, bwAt, share, setLoad, setE1, setsOf, sessionsOf, estimate, cfg, plan, status, queue, weekMuscles, weekSets, series, stalled, points, WP, weekScore, trained, settle, rankOf, streak, exRank, uid, blank, clean, merge, nf, kgx, jumpCap, contactsOn, rnd };
+  const L = { KCAL, AIMS, energy, kcalPlan, kcalCheck, proteinDay, proteinMonth, SPORTS, gameSport, sportsOf, setSports, DAYS, wd, eff, goalOf, restDay, isRest, full, dayPlan, dayItems, emomItems, isBody, emomSets, trainState, proteinGoal, goals, okList, sync, dayStreak, planHints, GOALS, REP_LIMITS, MUSCLES, HELP, WEEK_SETS, WEEK_DAYS, RANKS, RP, isQuality, dstr, pdate, addDays, diffDays, weekStart, isDate, factor, maxReps, bwAt, share, setLoad, setE1, setsOf, sessionsOf, estimate, cfg, plan, status, queue, weekMuscles, weekSets, series, stalled, points, WP, weekScore, trained, settle, rankOf, streak, exRank, uid, blank, clean, merge, nf, kgx, jumpCap, contactsOn, rnd };
   root.L = L;
   if (typeof module !== 'undefined' && module.exports) module.exports = L;
 })(typeof window !== 'undefined' ? window : globalThis);

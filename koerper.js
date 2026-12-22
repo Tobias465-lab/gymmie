@@ -95,7 +95,7 @@
   /* ---------- Zeichnung ----------
      Eigene Figur, eine Hälfte in Punkten (x ab der Mitte, y), die andere wird gespiegelt. */
   const SKIN = [
-    '-7,4.2 0,2.8 7,4.2 11,8 14.5,14 14.5,26 11,37 5,44 -4,46',
+    '-4,20 10,20 14.2,25 11,37 5,44 -4,46',
     '-4,38 8.5,38 9.5,49 13.5,56 28,62 40,67 47,77 50,92 50.5,108 54,124 58.5,142 59.5,160 59,176 62,188 61,203 56,209 51.5,204 51,190 51,177 46.5,160 41.5,142 39,124 37,108 35,118 31.5,138 30,154 33.5,170 38,188 39.5,210 37,234 31.5,256 30.5,270 33,288 31,308 25,328 23.5,340 29,349 27,354 13,354 12,342 13.5,328 11.5,308 11,288 12.5,270 11,252 7,228 3,204 1,193 -4,186'
   ];
   const FRONT = {
@@ -130,7 +130,7 @@
   // Weiche geschlossene Linie durch die Punkte (Catmull-Rom). side: 1 rechts, -1 gespiegelt
   const path = (txt, cx, side, t = .16) => { const p = txt.split(' ').map(s => { const [x, y] = s.split(',').map(Number); return [cx + side * x, y]; }), n = p.length; let d = `M${nr(p[0][0])} ${nr(p[0][1])}`; for (let i = 0; i < n; i++) { const a = p[(i + n - 1) % n], b = p[i], c = p[(i + 1) % n], e = p[(i + 2) % n]; d += `C${nr(b[0] + (c[0] - a[0]) * t)} ${nr(b[1] + (c[1] - a[1]) * t)} ${nr(c[0] - (e[0] - b[0]) * t)} ${nr(c[1] - (e[1] - b[1]) * t)} ${nr(c[0])} ${nr(c[1])}`; } return d + 'Z'; };
   const both = (l, cx, t) => l.map(s => path(s, cx, 1, t) + path(s, cx, -1, t)).join('');
-  const SHAPES = [[70, FRONT], [210, BACK]].map(([cx, set]) => ({ cx, skin: SKIN.flatMap(s => [path(s, cx, 1), path(s, cx, -1)]).map(d => `<path class="skin" d="${d}"/>`).join(''), parts: Object.entries(set).map(([m, l]) => [m, both(l, cx)]) }));
+  const SHAPES = [[70, FRONT], [210, BACK]].map(([cx, set]) => ({ cx, skin: `<ellipse class="skin" cx="${cx}" cy="22.5" rx="14.6" ry="19.5"/>` + SKIN.flatMap(s => [path(s, cx, 1), path(s, cx, -1)]).map(d => `<path class="skin" d="${d}"/>`).join(''), parts: Object.entries(set).map(([m, l]) => [m, both(l, cx)]) }));
 
   let no = 0;
   /* map: { Muskel: { i, about } }. act: Muskeln antippbar */
