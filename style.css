@@ -163,3 +163,6 @@ details.meter>summary{display:block;min-height:0;font-weight:400;color:inherit}d
 .kb dialog>.btn.pri,.kb dialog>form>.btn.pri,.kb dialog>.btns{position:sticky;bottom:0;z-index:2;background-color:var(--bg);box-shadow:0 8px 0 8px var(--bg)}.kb dialog>.btn.pri,.kb dialog>form>.btn.pri{background-color:var(--acc)}
 .kb .toast{margin-top:var(--vt)}
 .chips.sub{margin-top:8px;padding-top:8px;border-top:1px solid var(--line)}
+/* Essen */
+.ren:has(.plus){display:flex;align-items:center;gap:12px}.plus{width:32px;height:32px;border-radius:50%;background:var(--card2);display:grid;place-items:center;flex:none;font-size:20px;line-height:1}
+@media(max-width:350px){.chips.eq>*{padding-left:4px;padding-right:4px}}

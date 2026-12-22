@@ -281,11 +281,26 @@
   let gs = null;
   function sleepSheet() { gs = 'sleep'; const d = gdate(), r = st.days[d] || {}, last = Object.keys(st.days).sort().reverse().map(k => st.days[k].sleep).find(v => v != null);
     openSheet(head('Schlaf') + dayToggle() + `<p class="mute" style="margin-bottom:10px">Wie lange hast du in der Nacht auf ${ui.gd ? 'gestern' : 'heute'} geschlafen? Dein Ziel: ${nf(st.settings.sleepGoal)} Stunden.</p>${numField('g-sleep', 'Stunden', nf(r.sleep != null ? r.sleep : last != null ? last : st.settings.sleepGoal), 0.5)}<p class="err" id="g-err" role="alert" hidden></p><button class="btn pri" style="margin-top:14px" data-a="sleepsave">Speichern</button>`); }
-  function protSheet() { gs = 'prot'; const d = gdate(), v = (st.days[d] || {}).protein || 0, g = L.proteinGoal(st, d);
-    openSheet(head('Protein') + dayToggle() + `<p class="big" style="color:inherit;margin-top:0">${nf(v)} <small style="color:inherit">von ${g} g</small></p><div class="bar"><i style="width:${Math.min(100, v / g * 100)}%"></i></div>
-      <div class="chips eq" style="margin-top:14px">${[10, 20, 30, 40].map(n => `<button data-a="padd" data-v="${n}">+${n} g</button>`).join('')}</div>
-      <div class="btns" style="margin-top:10px"><button class="btn" data-a="padd" data-v="-10">10 g weniger</button><button class="btn" data-a="pfull" ${v >= g ? 'disabled' : ''}>Ziel erreicht</button></div>
-      <details><summary>Wie viel Protein ist wo drin?</summary><p class="small mute">Ungefähre Werte: 100 g Hühnerbrust gegart 30 g, 250 g Magertopfen 30 g, 1 Ei 7 g, 100 g Linsen gekocht 9 g, 1 Portion Proteinpulver 20–25 g. Genaues steht auf der Packung.</p></details><button class="btn pri" style="margin-top:8px" data-a="close">Fertig</button>`); }
+  /* Essen: days[Datum].protein ist die Summe des Tages, food die einzelnen Mahlzeiten darin. Schnell eingetragenes Protein steht nur in der Summe. */
+  const foodSum = r => ((r && r.food) || []).reduce((a, f) => a + f.p, 0), r1 = v => Math.round(v * 10) / 10;
+  const foodVal = f => nf(f.p) + ' g Protein' + (f.k == null ? '' : ', ' + nf(f.k) + ' kcal');
+  function protSheet() { gs = 'prot'; const d = gdate(), rec = st.days[d] || {}, v = rec.protein || 0, g = L.proteinGoal(st, d), eaten = rec.food || [], kc = eaten.filter(f => f.k != null), pos = sheet.open && sheet.querySelector('#food') ? sheet.scrollTop : 0;
+    openSheet(head('Essen') + dayToggle() + `<div id="food"><p class="big" style="color:inherit;margin-top:0">${nf(v)} <small style="color:inherit">von ${g} g Protein</small></p><div class="bar"><i style="width:${Math.min(100, v / g * 100)}%"></i></div>${kc.length ? `<p class="mute" style="margin-top:8px">${nf(kc.reduce((a, f) => a + f.k, 0))} kcal${kc.length < eaten.length ? ', nicht alle Mahlzeiten haben Kalorien' : ''}</p>` : ''}</div>
+      <div class="chips eq" style="margin-top:14px">${[10, 20, 30, 40].map(n => `<button data-a="padd" data-v="${n}">+${n}&nbsp;g</button>`).join('')}</div>
+      <div class="btns" style="margin-top:10px"><button class="btn" data-a="padd" data-v="-10" ${v <= foodSum(rec) ? 'disabled' : ''}>10 g weniger</button><button class="btn" data-a="pfull" ${v >= g ? 'disabled' : ''}>Ziel erreicht</button></div>
+      <h3 class="sec">Deine Mahlzeiten</h3>
+      ${st.foods.length ? `<div class="menu">${st.foods.map(f => `<div class="mrow"><button class="grow ren" data-a="fadd" data-v="${esc(f.id)}" aria-label="${esc(f.name)} eintragen"><b class="plus" aria-hidden="true">+</b><span>${esc(f.name)}<span class="small mute" style="display:block">${foodVal(f)}</span></span></button><button class="ic_" data-a="fedit" data-v="${esc(f.id)}" aria-label="${esc(f.name)} ändern">✎</button></div>`).join('')}</div>` : '<p class="small mute">Leg an, was du oft isst. Danach reicht ein Tipp.</p>'}
+      <button class="btn" style="margin-top:10px" data-a="fnew">+ Neue Mahlzeit</button>
+      ${eaten.length ? `<h3 class="sec">${ui.gd ? 'Gestern' : 'Heute'} gegessen</h3><div class="menu">${eaten.map((f, i) => `<div class="mrow"><span class="grow">${esc(f.name)}<span class="small mute" style="display:block">${foodVal(f)}</span></span><button class="ic_" data-a="fdel" data-v="${i}" aria-label="${esc(f.name)} entfernen">×</button></div>`).join('')}</div>` : ''}
+      <details><summary>Wie viel Protein ist wo drin?</summary><p class="small mute">Ungefähre Werte: 100 g Hühnerbrust gegart 30 g, 250 g Magertopfen 30 g, 1 Ei 7 g, 100 g Linsen gekocht 9 g, 1 Portion Proteinpulver 20–25 g. Genaues steht auf der Packung.</p></details><button class="btn pri" style="margin-top:8px" data-a="close">Fertig</button>`);
+    sheet.scrollTop = pos; }
+  let fd = null;
+  const foodSheet = f => { fd = f || { id: null, name: '', p: null, k: null };
+    openSheet(head(fd.id ? 'Mahlzeit ändern' : 'Neue Mahlzeit', ['fback']) + `<label class="f" style="margin-top:0"><span>Name</span><input id="f-name" maxlength="60" autocomplete="off" placeholder="zum Beispiel Skyr mit Müsli" value="${esc(fd.name)}"></label>
+      <div class="two"><label class="f"><span>Protein in g</span><input id="f-p" inputmode="decimal" autocomplete="off" value="${fd.p == null ? '' : nf(fd.p)}"></label><label class="f"><span>Kalorien (optional)</span><input id="f-k" inputmode="numeric" autocomplete="off" value="${fd.k == null ? '' : nf(fd.k)}"></label></div>
+      <p class="err" id="fd-err" role="alert" hidden></p><button class="btn pri" style="margin-top:16px" data-a="fsave">${fd.id ? 'Speichern' : 'Speichern und eintragen'}</button>${fd.id ? '<button class="btn bad" style="margin-top:10px" data-a="fkill">Mahlzeit löschen</button><p class="small mute" style="margin-top:12px">Was du schon eingetragen hast, bleibt, wie es war.</p>' : '<p class="small mute" style="margin-top:12px">Die Werte gelten für eine ganze Portion.</p>'}`); };
+  /* Trägt eine Portion ein. Ist damit das Tagesziel geschafft, bleibt die Feier offen. */
+  const eat = f => { setDay(gdate(), r => { const had = r.protein || 0; r.food = [...(r.food || []), { name: f.name, p: f.p, k: f.k }].slice(0, 60); r.protein = Math.min(1000, r1(had + f.p)); }); if (!sheet.querySelector('.party')) protSheet(); };
   const streakSheet = () => { const S = L.dayStreak(st, today()), g = L.okList(st, today()), open = ['Training', 'Schlaf', 'Protein'].filter((_, i) => !g[i]);
     openSheet(head('Tagesserie') + `<div class="party"><div class="bigflame ${S.todayDone ? '' : 'off'}">${FLAME}</div><h1>${S.n} ${S.n === 1 ? 'Tag' : 'Tage'}</h1><p class="mute" style="margin-top:6px">${S.todayDone ? 'Heute ist geschafft.' : 'Heute fehlt noch: ' + open.join(', ') + '.'}</p></div>
       <div class="stats two" style="margin:14px 0"><div><b>${S.best}</b><span>Beste Serie</span></div><div><b>${S.jokers}</b><span>${S.jokers === 1 ? 'Joker' : 'Joker'} übrig</span></div></div>
@@ -672,7 +687,19 @@
     demom: () => { dread(); de.emom = de.emom ? null : 5; drawDay(); },
     gsleep: () => { ui.gd = 0; sleepSheet(); }, gprot: () => { ui.gd = 0; protSheet(); }, gd: v => { ui.gd = +v; gs === 'sleep' ? sleepSheet() : protSheet(); },
     sleepsave: () => { const v = parse($('#g-sleep').value); if (!(v >= 0 && v <= 24)) { $('#g-err').textContent = 'Trag die Stunden als Zahl ein, zum Beispiel 7,5.'; $('#g-err').hidden = false; return; } closeSheet(); setDay(gdate(), r => r.sleep = v, 'Schlaf gespeichert'); },
-    padd: v => { const d = gdate(); let done = false; setDay(d, r => { r.protein = Math.max(0, Math.min(1000, (r.protein || 0) + Number(v))); }); done = sheet.querySelector('.party'); if (!done) protSheet(); },
+    padd: v => { const d = gdate(); let done = false; setDay(d, r => { r.protein = Math.max(r1(foodSum(r)), Math.min(1000, r1((r.protein || 0) + Number(v)))); }); done = sheet.querySelector('.party'); if (!done) protSheet(); },
+    fadd: v => { const f = st.foods.find(x => x.id === v); if (f) eat(f); },
+    fdel: v => { setDay(gdate(), r => { const f = (r.food || [])[+v]; if (!f) return; r.food = r.food.filter((_, i) => i !== +v); r.protein = Math.max(0, r1((r.protein || 0) - f.p)); }); if (!sheet.querySelector('.party')) protSheet(); },
+    fnew: () => foodSheet(), fedit: v => foodSheet({ ...st.foods.find(x => x.id === v) }), fback: () => protSheet(),
+    fsave: () => {
+      const fail = m => { $('#fd-err').textContent = m; $('#fd-err').hidden = false; }, name = $('#f-name').value.trim(), p = parse($('#f-p').value), kt = $('#f-k').value.trim(), k = kt ? parse(kt.replace(/\.(?=\d{3}$)/, '')) : null;
+      if (!name) return fail('Gib der Mahlzeit einen Namen.');
+      if (!(p >= 0 && p <= 300)) return fail('Trag das Protein in Gramm ein, zum Beispiel 25.');
+      if (k != null && !(k >= 0 && k <= 5000)) return fail('Trag die Kalorien als Zahl bis 5000 ein oder lass das Feld leer.');
+      const f = { id: fd.id || L.uid(), name, p: r1(p), k: k == null ? null : Math.round(k) }, i = st.foods.findIndex(x => x.id === f.id);
+      if (i >= 0) { st.foods[i] = f; save(); protSheet(); } else { st.foods.push(f); eat(f); }
+    },
+    fkill: () => { const i = st.foods.findIndex(x => x.id === fd.id), f = st.foods[i]; if (!f) return; st.foods.splice(i, 1); save(); closeSheet(); toast(f.name + ' gelöscht', 'Rückgängig', () => { st.foods.splice(i, 0, f); save(); protSheet(); }); },
     pfull: () => { const d = gdate(); setDay(d, r => r.protein = Math.max(r.protein || 0, L.proteinGoal(st, d))); if (!sheet.querySelector('.party')) protSheet(); },
     ggsave: () => { const a = parse($('#g-s').value), b = parse($('#g-p').value); if (!(a >= 5 && a <= 12) || !(b >= .8 && b <= 3)) { $('#gg-err').textContent = 'Schlaf: 5 bis 12 Stunden. Protein: 0,8 bis 3 g pro kg.'; $('#gg-err').hidden = false; return; } st.settings.sleepGoal = a; st.settings.proteinPerKg = b; save(); closeSheet(); render(); toast('Ziele gespeichert'); },
     wday: v => wdaySheet(+v), swap: v => { closeSheet(); setDay(today(), r => { r.swap = v === '' ? null : +v; delete r.one; r.fin = false; }, v === '' ? 'Zurück zum Plan' : 'Training für heute getauscht'); },

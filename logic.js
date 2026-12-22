@@ -589,7 +589,7 @@
 
   /* ---------- Daten prüfen (Laden und Import) ---------- */
   const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 9);
-  const blank = () => ({ app: 'gymmie', version: 3, profile: { height: null, trainingAge: null, reach: null, volleyball: false, weights: [] }, exercises: [], sets: [], games: [], plan: null, days: {}, weekGoal: {}, settings: { sports: null, from: null, base: 0, theme: 'dark', lastExport: null, rankSeen: 0, sound: true, sleepGoal: 8, proteinPerKg: 1.6 } });
+  const blank = () => ({ app: 'gymmie', version: 3, profile: { height: null, trainingAge: null, reach: null, volleyball: false, weights: [] }, exercises: [], sets: [], games: [], foods: [], plan: null, days: {}, weekGoal: {}, settings: { sports: null, from: null, base: 0, theme: 'dark', lastExport: null, rankSeen: 0, sound: true, sleepGoal: 8, proteinPerKg: 1.6 } });
   const num = (v, a, b) => typeof v === 'number' && isFinite(v) && v >= a && v <= b ? v : null;
   const str = (v, n) => typeof v === 'string' ? v.slice(0, n) : '';
   const clean = raw => {
@@ -632,10 +632,14 @@
       return { name: str(d.name, 40), goal: typeof d.goal === 'string' && Object.hasOwn(GOALS, d.goal) && d.goal !== 'jump' ? d.goal : null, items: pick(d.items), vb: !!d.vb, sport: isSport(d.sport) ? d.sport : d.vb ? 'volleyball' : null, opt: pick(d.opt), emom: Number.isInteger(d.emom) ? num(d.emom, 1, 20) : null };
     };
     if (Array.isArray(raw.plan) && raw.plan.length === 7) o.plan = raw.plan.map(cleanDay);
+    /* Mahlzeit: p Gramm Protein, k Kalorien für eine Portion */
+    const cleanFood = f => { const p = f && typeof f === 'object' ? num(f.p, 0, 300) : null, name = f && str(f.name, 60); return p == null || !name ? null : { name, p, k: num(f.k, 0, 5000) }; };
+    if (Array.isArray(raw.foods)) { const ids = new Set(); for (const f of raw.foods.slice(0, 300)) { const c = cleanFood(f), id = f && f.id; if (!c || typeof id !== 'string' || !/^[\w-]{1,60}$/.test(id) || ids.has(id)) { dropped++; continue; } ids.add(id); o.foods.push({ id, ...c }); } }
     if (raw.days && typeof raw.days === 'object') for (const k of Object.keys(raw.days)) {
       const d = raw.days[k]; if (!isDate(k) || !d || typeof d !== 'object') { dropped++; continue; }
       o.days[k] = { sleep: num(d.sleep, 0, 24), protein: num(d.protein, 0, 1000), fin: !!d.fin, swap: Number.isInteger(d.swap) ? num(d.swap, 0, 6) : null, ok: Array.isArray(d.ok) && d.ok.length === 3 ? d.ok.map(Boolean) : [false, false, false] };
       if (d.foto) o.days[k].foto = true;
+      if (Array.isArray(d.food)) { const l = d.food.map(cleanFood).filter(Boolean).slice(0, 60); if (l.length) o.days[k].food = l; }
       if (d.one && typeof d.one === 'object') o.days[k].one = cleanDay(d.one);
     }
     const isWeek = d => isDate(d) && weekStart(d) === d, wg = raw.weekGoal;
@@ -648,7 +652,7 @@
   const merge = (a, b) => {
     const o = JSON.parse(JSON.stringify(a));
     const add = (k) => { const have = new Set(o[k].map(x => x.id)); b[k].forEach(x => { if (!have.has(x.id)) o[k].push(x); }); };
-    add('exercises'); add('sets'); add('games');
+    add('exercises'); add('sets'); add('games'); add('foods');
     const d = new Set(o.profile.weights.map(w => w.date));
     b.profile.weights.forEach(w => { if (!d.has(w.date)) o.profile.weights.push(w); });
     if (!o.plan) o.plan = b.plan;
