@@ -13,7 +13,7 @@
     const start = L.weekStart(today), pts = L.points(st), o = {};
     o.rank = { total: pts.total, week: L.weekScore(st, today).total, prev: L.weekScore(st, L.addDays(start, -7)).total, start };
     o.streak = { n: L.dayStreak(st, today).n, date: today };
-    const days = [...st.sets.filter(s => !s.warm).map(s => s.date), ...st.games.map(g => g.date)].filter(d => d <= today).sort();
+    const days = [...st.sets.filter(s => !s.warm && !s.old).map(s => s.date), ...st.games.map(g => g.date)].filter(d => d <= today).sort();
     o.training = { n: pts.weeks[start] || 0, start, last: days[days.length - 1] || null };
     o.bests = st.exercises.filter(e => !e.archived).map(e => {
       let b = null, top = 0;
@@ -188,7 +188,7 @@
       openSheet(head(KIND[kind].n) + `<img class="photo" src="${d}" alt="Dein Foto"><p class="small mute" style="margin-top:8px">So sehen es deine Freunde. Schrift ist richtig herum lesbar.</p><p style="margin-top:12px">${n ? (n === 1 ? '1 Freund sieht' : n + ' Freunde sehen') + ' das Foto 7 Tage lang.' : acc.me.friends.length ? 'Du hast Fotos für alle Freunde ausgeblendet, niemand sieht es.' : 'Du hast noch keine Freunde hinzugefügt. Wer später dazukommt, sieht das Foto, solange es online ist.'}</p>${err}<button class="btn pri" style="margin-top:12px" data-a="psend">Hochladen</button><button class="btn" style="margin-top:10px" data-a="sphoto" data-v="${kind}">Neu aufnehmen</button><p class="small mute" style="margin-top:12px">Nach 7 Tagen wird es am Server gelöscht, in den Sicherungen des Anbieters liegt es noch bis zu 7 Tage länger. Freunde können einen Screenshot machen.</p>`);
     }
     // Gym-Fotos zählen für Punkte und gehören zu einem Training. Essensfotos gehen jeden Tag und zählen nichts.
-    const shareMenu = () => { const s = state(), t = today(), m = acc.me, on = l => (l || []).some(p => p.date === t && live(p)), did = L.trained(s, t) || s.sets.some(x => x.date === t);
+    const shareMenu = () => { const s = state(), t = today(), m = acc.me, on = l => (l || []).some(p => p.date === t && live(p)), did = L.trained(s, t) || s.sets.some(x => x.date === t && !x.old);
       openSheet(head('Foto teilen') + menu([row(did ? 'sphoto' : 'snotyet', 'gym', 'Gym-Foto', on(m.photos) ? 'online ✓' : did ? '' : 'nach dem Training'), row('sphoto', 'food', 'Essensfoto', on(m.meals) ? 'online ✓' : '')]) + '<p class="small mute" style="margin-top:12px">Pro Tag geht je ein Foto, ein neues ersetzt das alte. Für Essen gibt es keine Punkte.</p>'); };
     const photoBtn = () => { const r = state().days[today()]; return !acc ? '' : r && r.foto ? '<button class="btn" data-a="tab" data-v="freunde">Foto online ✓</button>' : '<button class="btn" data-a="sphoto" data-v="gym">Gym-Foto</button>'; };
     function vFreunde() {
@@ -349,7 +349,7 @@
     };
     if (acc && !acc.token) out();
     setTimeout(refresh, 300);
-    return { friends: () => acc && acc.me ? acc.me.friends : [], shares: k => !!(acc && acc.me && seen(k)), view: vFreunde, photoBtn, actions: A, changed, refresh, forget: () => { if (acc) api('logout').catch(() => {}); acc = null; }, news: () => acc && acc.me ? acc.me.incoming.length + got(acc.me).length : 0, canSend: () => !!(acc && acc.me && acc.me.friends.length && hasPlan()), on: () => !!acc };
+    return { friends: () => acc && acc.me ? acc.me.friends : [], shares: k => !!(acc && acc.me && seen(k)), view: vFreunde, photoBtn, actions: A, changed, refresh, forget: () => { if (acc) api('logout').catch(() => {}); acc = null; }, news: () => acc && acc.me ? acc.me.incoming.length + got(acc.me).length : 0, api, canSend: () => !!(acc && acc.me && acc.me.friends.length && hasPlan()), on: () => !!acc };
   }
   window.Social = { create, summary, derive, FIELDS };
 })();

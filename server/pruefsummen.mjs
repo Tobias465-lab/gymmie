@@ -2,6 +2,6 @@
 import { readFileSync, writeFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 const root = new URL('../', import.meta.url), sum = f => createHash('sha256').update(readFileSync(new URL(f, root))).digest('hex').slice(0, 16);
-const files = { './': 'index.html', 'style.css': 'style.css', 'logic.js': 'logic.js', 'data.js': 'data.js', 'koerper.js': 'koerper.js', 'social.js': 'social.js', 'food.js': 'food.js', 'lebensmittel.js': 'lebensmittel.js', 'app.js': 'app.js' };
+const files = { './': 'index.html', 'style.css': 'style.css', 'logic.js': 'logic.js', 'data.js': 'data.js', 'koerper.js': 'koerper.js', 'social.js': 'social.js', 'food.js': 'food.js', 'lebensmittel.js': 'lebensmittel.js', 'notizen.js': 'notizen.js', 'app.js': 'app.js' };
 const sw = new URL('sw.js', root), text = readFileSync(sw, 'utf8');
 writeFileSync(sw, text.replace(/const HASH = \{.*\};/, 'const HASH = { ' + Object.entries(files).map(([k, f]) => `'${k}': '${sum(f)}'`).join(', ') + ' };'));

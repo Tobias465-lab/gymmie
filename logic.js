@@ -79,7 +79,8 @@
   };
   const share = ex => (ex.bwPct || 0) / 100;
   const setLoad = (ex, s) => (s.weight || 0) + (s.bw || 0) * share(ex);
-  const setE1 = (ex, s) => s.rir == null || !(s.reps > 0) ? null : setLoad(ex, s) * factor(s.reps + s.rir);
+  // Aus Notizen übernommene Sätze (old) haben keine Reserve: vorsichtig wie bis zum Limit gerechnet.
+  const setE1 = (ex, s) => (s.rir == null && !s.old) || !(s.reps > 0) ? null : setLoad(ex, s) * factor(s.reps + s.rir);
 
   const setsOf = (st, exId) => st.sets.filter(s => s.exId === exId && !s.warm);
   const sessionsOf = (st, exId, before) => {
@@ -364,7 +365,7 @@
   /* Arbeitssätze dieser Woche pro Übung, meiste zuerst. Aufwärmsätze zählen nicht. */
   const weekSets = (st, today) => {
     const a = weekStart(today), b = addDays(a, 6), n = {};
-    for (const s of st.sets) if (!s.warm && s.date >= a && s.date <= b) n[s.exId] = (n[s.exId] || 0) + 1;
+    for (const s of st.sets) if (!s.warm && s.old !== 2 && s.date >= a && s.date <= b) n[s.exId] = (n[s.exId] || 0) + 1;
     return st.exercises.filter(e => n[e.id]).map(ex => ({ ex, n: n[ex.id] })).sort((x, y) => y.n - x.n);
   };
   const weekDays = (st, ex, today) => { const a = weekStart(today), b = addDays(a, 6); return new Set(setsOf(st, ex.id).filter(s => goalOf(ex, s) === ex.goal && s.date >= a && s.date <= b).map(s => s.date)).size; };
@@ -383,7 +384,7 @@
       else if (contactsOn(st, yest)) hit = 'Gestern gesprungen: morgen wieder';
       else if (p.sets <= 0) hit = 'Sprungmenge für heute erreicht';
     } else {
-      const s = st.sets.find(s => s.date === yest && !s.warm && by[s.exId] && by[s.exId].goal !== 'jump' && by[s.exId].muscles.some(m => ex.muscles.includes(m)));
+      const s = st.sets.find(s => s.date === yest && !s.warm && s.old !== 2 && by[s.exId] && by[s.exId].goal !== 'jump' && by[s.exId].muscles.some(m => ex.muscles.includes(m)));
       if (s) hit = s.exId === ex.id ? 'Gestern trainiert: morgen wieder' : MUSCLES[by[s.exId].muscles.find(m => ex.muscles.includes(m))] + ' gestern trainiert';
     }
     let met, text;
@@ -411,7 +412,7 @@
     else if (metric === 'reps') v = Math.max(...s.sets.map(x => x.reps));
     else if (metric === 'height') { const h = s.sets.map(x => x.height).filter(Boolean); v = h.length ? Math.max(...h) : null; }
     else if (metric === 'sum') v = s.sets.reduce((a, x) => a + x.reps, 0);
-    return { date: s.date, v };
+    return { date: s.date, v, ...(s.sets.every(x => x.old) ? { old: s.sets[0].old } : {}) };
   }).filter(p => p.v != null);
 
   const stalled = (st, ex) => {
@@ -469,7 +470,7 @@
     }) : [];
   };
   const trainState = (st, date) => {
-    const d = dayPlan(st, date), rec = st.days[date] || {}, sets = st.sets.some(s => s.date === date && !s.warm), game = (st.games || []).some(g => g.date === date);
+    const d = dayPlan(st, date), rec = st.days[date] || {}, sets = st.sets.some(s => s.date === date && !s.warm && !s.old), game = (st.games || []).some(g => g.date === date);
     if (!d) return { ok: sets || game, rest: false, sets };
     if (isRest(d)) return { ok: true, rest: true, sets };
     if (d.emom) { const n = emomSets(st, date).length + (d.vb && game ? 1 : 0), of = d.emom * d.items.length + (d.vb ? 1 : 0); return { ok: !!rec.fin || n >= of, rest: false, n: Math.min(n, of), of, sets, emom: true }; }
@@ -548,7 +549,7 @@
   /* Nach jeder Änderung aufrufen: hält das Ergebnis von heute (oder gestern) fest. */
   const sync = (st, date) => {
     const had = st.days[date];
-    if (!had && !st.sets.some(s => s.date === date) && !(st.games || []).some(g => g.date === date)) return;
+    if (!had && !st.sets.some(s => s.date === date && !s.old) && !(st.games || []).some(g => g.date === date)) return;
     st.days[date] = { sleep: null, protein: null, fin: false, swap: null, ...had, pg: proteinGoal(st, date), sg: st.settings.sleepGoal, ok: okList(st, date) };
   };
   /* Serie: Tage in Folge mit allen 3 Zielen. Alle 7 Tage gibt es einen Joker (höchstens 2), der einen verpassten Tag rettet. */
@@ -599,7 +600,7 @@
   /* Zählt als Trainingstag: Sport eingetragen, mind. 6 Arbeitssätze oder ein kürzeres Training ganz geschafft (mind. 3 Sätze). */
   const trained = (st, date) => {
     if ((st.games || []).some(g => g.date === date)) return true;
-    const n = st.sets.filter(s => s.date === date && !s.warm).length, r = st.days[date];
+    const n = st.sets.filter(s => s.date === date && !s.warm && !s.old).length, r = st.days[date];
     return n >= 6 || (n >= 3 && !!r && !r.fin && !!(r.ok || [])[0]);
   };
   /* Wochen, in denen eine Übung einen neuen Bestwert brachte. Sprünge über 20 % sind meist Tippfehler und zählen nicht. */
@@ -608,7 +609,7 @@
     for (const ex of st.exercises) {
       const seen = new Set(); let best = null;
       for (const p of series(st, ex, ex.goal === 'jump' ? 'height' : 'e1')) {
-        if (best != null && p.v > best * 1.005 && p.v <= best * 1.2) seen.add(weekStart(p.date));
+        if (!p.old && best != null && p.v > best * 1.005 && p.v <= best * 1.2) seen.add(weekStart(p.date));
         best = best == null ? p.v : Math.max(best, p.v);
       }
       seen.forEach(w => { out[w] = (out[w] || 0) + 1; });
@@ -623,7 +624,7 @@
     o.total = o.train + o.photo + o.best + o.days; return o;
   };
   const scoreSince = (st, from) => {
-    const dates = [...st.sets.map(s => s.date), ...(st.games || []).map(g => g.date), ...Object.keys(st.days)], b = bestWeeks(st);
+    const dates = [...st.sets.filter(s => !s.old).map(s => s.date), ...(st.games || []).map(g => g.date), ...Object.keys(st.days)], b = bestWeeks(st);
     return [...new Set(dates.map(weekStart))].filter(w => w >= from).reduce((a, w) => a + weekScore(st, w, b).total, 0);
   };
   /* Umstieg auf die Wochenwertung: Was nach alter Rechnung erreicht war, bleibt als Sockel stehen. Außerdem hält die Woche
@@ -632,13 +633,13 @@
     const s = st.settings, w = weekStart(today);
     if (!s.from) { s.base = Math.max(0, points(st).total - scoreSince(st, w)); s.from = w; }
     if (!st.weekGoal) st.weekGoal = {};
-    if (!st.weekGoal[w] && [...st.sets, ...(st.games || [])].some(x => x.date >= w && x.date <= today)) st.weekGoal[w] = planGoal(st);
+    if (!st.weekGoal[w] && [...st.sets.filter(s => !s.old), ...(st.games || [])].some(x => x.date >= w && x.date <= today)) st.weekGoal[w] = planGoal(st);
   };
   const points = (st) => {
     const by = Object.fromEntries(st.exercises.map(e => [e.id, e]));
     const days = {}, trainDays = new Set();
     let total = 0, pbs = 0;
-    for (const s of st.sets) if (by[s.exId] && !s.warm) { const d = days[s.date] = days[s.date] || {}; const x = d[s.exId] = d[s.exId] || { n: 0, goal: s.emom ? 'emom' : goalOf(by[s.exId], s) }; x.n++; trainDays.add(s.date); }
+    for (const s of st.sets) if (by[s.exId] && !s.warm && !s.old) { const d = days[s.date] = days[s.date] || {}; const x = d[s.exId] = d[s.exId] || { n: 0, goal: s.emom ? 'emom' : goalOf(by[s.exId], s) }; x.n++; trainDays.add(s.date); }
     const games = new Set((st.games || []).map(g => g.date));
     for (const d of new Set([...Object.keys(days), ...games])) {
       let p = 0;
@@ -654,7 +655,7 @@
     for (const ex of st.exercises) {
       const seen = new Set(); let best = null;
       for (const p of series(st, ex, ex.goal === 'jump' ? 'height' : 'e1')) {
-        if (best != null && p.v > best * 1.005) { const w = weekStart(p.date); if (!seen.has(w)) { seen.add(w); pbs++; total += RP.pb; } }
+        if (!p.old && best != null && p.v > best * 1.005) { const w = weekStart(p.date); if (!seen.has(w)) { seen.add(w); pbs++; total += RP.pb; } }
         best = best == null ? p.v : Math.max(best, p.v);
       }
     }
@@ -722,6 +723,8 @@
       if (!id || sid.has(id) || !ids.has(s.exId) || !isDate(s.date) || !num(s.reps, 1, 500) || num(s.weight, -300, 1000) == null) { dropped++; continue; }
       sid.add(id);
       o.sets.push({ id, exId: s.exId, date: s.date, ts: num(s.ts, 0, 1e14) || 0, weight: s.weight, reps: s.reps, rir: num(s.rir, 0, 10), q: [0, 1, 2].includes(s.q) ? s.q : null, height: num(s.height, 1, 400), bw: num(s.bw, 0, 400) || 0, warm: !!s.warm, emom: !!s.emom, goal: typeof s.goal === 'string' && Object.hasOwn(GOALS, s.goal) ? s.goal : o.exercises.find(e => e.id === s.exId).goal });
+      // Aus Notizen übernommen: 1 mit Datum, 2 ohne (das Datum hält dann nur die Reihenfolge). Zählt nicht für Punkte und Serie.
+      if (s.old === 1 || s.old === 2) o.sets[o.sets.length - 1].old = s.old;
       const rest = num(s.rest, 1, 3600); if (rest) { const x = o.sets[o.sets.length - 1]; x.rest = Math.round(rest); if (s.gap) x.gap = true; }
     }
     const gid = new Set();

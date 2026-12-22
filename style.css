@@ -204,3 +204,4 @@ details.meter>summary{display:block;min-height:0;font-weight:400;color:inherit}d
 .kleg .str{background:repeating-linear-gradient(45deg,var(--r4) 0 2px,var(--kf0) 2px 4px)}
 .stats p{font-weight:650;margin-top:3px}.kcmp td:last-child,.kcmp th:last-child{text-align:left}.kcmp .win{font-weight:700;color:var(--good)}
 .cal .near{background:var(--warn);color:var(--bg)}.cal .low{background:var(--bad);color:var(--bg)}
+.nl{padding:4px 0 6px;border-top:1px solid var(--line)}.nl .f{margin-top:8px}.nl.odd .f span{color:var(--warn)}.nl.no .f span{color:var(--bad)}#n-text{font-size:16px;line-height:1.45}

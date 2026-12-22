@@ -8,5 +8,7 @@
   "triggers": { "crons": ["17 * * * *"] },
   "assets": { "directory": ".", "binding": "ASSETS", "run_worker_first": ["/api/*"] },
   // Die Datenbank legt Cloudflare beim ersten Veröffentlichen selbst an, die Tabellen legt der Server an.
-  "d1_databases": [{ "binding": "DB", "database_name": "gymmie" }]
+  "d1_databases": [{ "binding": "DB", "database_name": "gymmie" }],
+  // Workers AI für „Notizen übernehmen“. Nur Modelle aus dem Gratis-Kontingent, siehe KI_DAY in server/worker.js.
+  "ai": { "binding": "AI" }
 }

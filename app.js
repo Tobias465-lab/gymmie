@@ -127,7 +127,7 @@
     return top + moveHint() + strip + rings + todayCard(d, tr, t) + backupHint();
   }
   function todayCard(d, tr, t) {
-    const other = '<button class="btn" data-a="free">Anderes Training</button>', on = st.sets.some(s => s.date === t) || L.trained(st, t);
+    const other = '<button class="btn" data-a="free">Anderes Training</button>', on = st.sets.some(s => s.date === t && !s.old) || L.trained(st, t);
     const extra = `<div class="btns" style="margin-top:10px">${social && on ? social.photoBtn() : ''}${other}</div>`;
     if (!d) return `<section class="hero"><h1 style="margin:0">Stell deine Woche zusammen</h1><p class="why">Leg fest, was du an welchem Tag trainierst.</p><button class="btn pri" data-a="goplan">Wochenplan erstellen</button></section>${extra}`;
     if (L.isRest(d)) { let n = 1; while (n < 7 && L.isRest(L.dayPlan(st, L.addDays(t, n)))) n++; const nx = n < 7 ? L.dayPlan(st, L.addDays(t, n)) : null;
@@ -493,6 +493,8 @@
 
   /* ---------- Satz ändern ---------- */
   let es = null;
+  // Notizen ohne Datum: Das gespeicherte Datum hält nur die Reihenfolge und wird nicht als echtes gezeigt.
+  const sesDate = (s, d) => s && s.old === 2 ? 'Notiz ohne Datum' : dlong(d);
   function editSet(id) {
     es = { ...st.sets.find(s => s.id === id) }; const e = ex(es.exId), jump = e.goal === 'jump';
     openSheet(head(e.name) + `<label class="f" style="margin-top:0"><span>Datum</span><input type="date" id="s-date" max="${today()}" value="${es.date}"></label>
@@ -512,6 +514,7 @@
     if (h != null && !(h >= 1 && h <= 400)) return fail('Trag die Höhe in Zentimetern ein.');
     const s = st.sets.find(x => x.id === es.id);
     if (d !== s.date) s.bw = L.bwAt(st, d);
+    if (s.old === 2 && s.date !== d) s.old = 1; // jetzt hat die Notiz ein echtes Datum
     Object.assign(s, { date: d, weight: w, reps: r, warm: $('#s-warm').checked });
     if ($('#s-h')) s.height = h; if ($('#s-rir')) s.rir = +$('#s-rir').value; if ($('#s-q')) s.q = +$('#s-q').value;
     if (s.date === L.addDays(today(), -1) || es.date === L.addDays(today(), -1)) L.sync(st, L.addDays(today(), -1));
@@ -537,14 +540,14 @@
       const delta = s.length > 1 ? s[s.length - 1].v - s[0].v : null;
       const chips = `<span class="lab">Wert</span><div class="chips">${ms.map(m => `<button data-a="metric" data-v="${m}" aria-pressed="${ui.metric === m}">${METRICS[m][0]}</button>`).join('')}</div><span class="lab" style="margin-top:14px">Zeitraum</span><div class="chips">${[[30, '30 Tage'], [90, '90 Tage'], [365, '1 Jahr'], [0, 'Alles']].map(([v, n]) => `<button data-a="range" data-v="${v}" aria-pressed="${ui.range === v}">${n}</button>`).join('')}</div>`;
       html += `<h2 id="p-ex">Verlauf</h2><label class="f" style="margin:0"><span>Übung</span><select data-c="prog">${list.map(x => `<option value="${esc(x.id)}" ${x.id === e.id ? 'selected' : ''}>${esc(x.name)}</option>`).join('')}</select></label>
-        <div class="card" style="margin-top:12px"><div class="row" style="justify-content:space-between"><div><h3>${METRICS[ui.metric][0]}</h3><p class="small mute">${delta != null ? (delta >= 0 ? '+' : '−') + nf(Math.round(Math.abs(delta) * 10) / 10) + ' ' + u + ' seit ' + dshort(s[0].date) : ''}</p></div>${r ? `<img src="${rankImg(r.i)}" alt="${r.name}" width="48" height="48">` : ''}</div>
+        <div class="card" style="margin-top:12px"><div class="row" style="justify-content:space-between"><div><h3>${METRICS[ui.metric][0]}</h3><p class="small mute">${delta != null ? (delta >= 0 ? '+' : '−') + nf(Math.round(Math.abs(delta) * 10) / 10) + ' ' + u + ' seit ' + (s[0].old === 2 ? 'der ersten Notiz' : dshort(s[0].date)) : ''}</p></div>${r ? `<img src="${rankImg(r.i)}" alt="${r.name}" width="48" height="48">` : ''}</div>
         ${s.length ? '<div class="chart" id="chart"></div>' : '<p style="margin-top:10px">In diesem Zeitraum gibt es dafür keine Werte.</p>'}
         ${e.goal === 'jump' && st.profile.reach && ui.metric === 'height' && s.length ? `<p>Reichhöhe im Sprung: ${nf(Math.round(st.profile.reach + Math.max(...s.map(p => p.v))))} cm</p>` : ''}</div>`;
       const ses = L.sessionsOf({ sets: st.sets.map(s => ({ ...s, warm: false })) }, e.id).reverse().slice(0, 8);
-      html += '<div style="margin-top:12px">' + fold('p-view', 'Ansicht ändern', '', chips + (ui.metric === 'e1' ? `<p class="small mute" style="margin-top:12px">Maximalkraft ist das Gewicht, das du genau einmal schaffst (1RM)${L.share(e) ? ', hier mit Körpergewicht' : ''}.</p>` : '') + (s.length ? `<table style="margin-top:12px"><tr><th>Datum</th><th>${METRICS[ui.metric][0]}</th></tr>${s.slice().reverse().map(p => `<tr><td>${dlong(p.date)}</td><td>${nf(Math.round(p.v * 10) / 10)} ${u}</td></tr>`).join('')}</table>` : '')) +
+      html += '<div style="margin-top:12px">' + fold('p-view', 'Ansicht ändern', '', chips + (ui.metric === 'e1' ? `<p class="small mute" style="margin-top:12px">Maximalkraft ist das Gewicht, das du genau einmal schaffst (1RM)${L.share(e) ? ', hier mit Körpergewicht' : ''}.</p>` : '') + (s.length ? `<table style="margin-top:12px"><tr><th>Datum</th><th>${METRICS[ui.metric][0]}</th></tr>${s.slice().reverse().map(p => `<tr><td>${sesDate(p, p.date)}</td><td>${nf(Math.round(p.v * 10) / 10)} ${u}</td></tr>`).join('')}</table>` : '')) +
         (r ? fold('p-rank', 'Rang dieser Übung', r.name, `<p class="small">${e.goal === 'jump' ? 'Beste Höhe ' + nf(r.v) + ' cm' : r.reps ? 'Dein bester Satz hat ' + nf(r.v) + ' Wiederholungen' : 'Deine Maximalkraft ist ' + nf(r.v) + '-mal dein Körpergewicht'}${r.prov ? ' (vorläufig)' : ''}${r.next ? '. Nächste Stufe ab ' + nf(r.next) + (e.goal === 'jump' ? ' cm' : r.reps ? ' Wiederholungen' : '-mal') : ''}.</p>`) : '') +
-        fold('p-ses', 'Letzte Einheiten', dlong(ses[0].date), ses.map(x => `<h3 class="sec">${dlong(x.date)}</h3>${x.sets.map(s => setRow(e, st.sets.find(o => o.id === s.id))).join('')}`).join('')) + '</div>';
-    } else html += `<div class="card" style="margin-top:14px"><p>Hier siehst du deinen Verlauf, sobald du den ersten Satz eingetragen hast.</p></div>`;
+        fold('p-ses', 'Letzte Einheiten', sesDate(ses[0].sets[0], ses[0].date), ses.map(x => `<h3 class="sec">${sesDate(x.sets[0], x.date)}</h3>${x.sets.map(s => setRow(e, st.sets.find(o => o.id === s.id))).join('')}`).join('')) + '</div>';
+    } else html += `<div class="card" style="margin-top:14px"><p>Hier siehst du deinen Verlauf, sobald du den ersten Satz eingetragen hast.</p>${TABS.freunde ? '<button class="btn" style="margin-top:12px" data-a="notes">Alte Notizen übernehmen</button>' : ''}</div>`;
     const bw = L.bwAt(st, t), ms_ = Object.keys(MUSCLES).filter(m => used.has(m)).sort((x, y) => wk[y].sets - wk[x].sets), big = ms_.filter(m => !L.HELP.has(m)), small = ms_.filter(m => L.HELP.has(m));
     const from = m => Object.entries(wk[m].from).map(([id, f]) => esc(ex(id).name) + ' ' + f.n + (f.x < 1 ? ' × ½' : '')).join(', ') || 'Diese Woche noch nichts.';
     return html + (used.size ? fold('p-mus', 'Muskeln diese Woche', big.filter(m => wk[m].sets >= 10).length + ' von ' + big.length, `<p class="small mute">Ziel: 10 Sätze pro Muskel. Ein Satz Dips zählt für die Brust ganz und für den Trizeps halb. Es zählen nur Sätze, bei denen höchstens 3 Wiederholungen übrig waren.</p>${big.map(m => `<details class="meter ${wk[m].sets >= 10 ? 'ok' : ''}"><summary><span class="row"><span>${MUSCLES[m]}</span><span>${nf(wk[m].sets)}${wk[m].sets >= 10 ? ' ✓' : ''}</span></span><span class="bar"><i style="width:${Math.min(100, wk[m].sets * 10)}%"></i></span></summary><p class="small mute">${from(m)}</p></details>`).join('')}${small.length ? `<h3 class="sec">Arbeiten meist mit</h3><p class="small mute">Ohne Wochenziel, sie werden bei großen Übungen mittrainiert.</p>${small.map(m => `<details class="meter"><summary><span class="row"><span>${MUSCLES[m]}</span><span>${nf(wk[m].sets)}</span></span></summary><p class="small mute">${from(m)}</p></details>`).join('')}` : ''}`) : '') +
@@ -564,7 +567,7 @@
       <path d="${path}" fill="none" stroke="var(--chart)" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/><line class="cx" y1="${tp}" y2="${H - b}" stroke="var(--mute)" visibility="hidden"/><circle class="dot" cx="${X(z)}" cy="${Y(z.v)}" r="5" fill="var(--chart)" stroke="var(--card)" stroke-width="2"/><text class="end" x="${Math.min(W - r, X(z) + 4)}" y="${Y(z.v) - 11}" text-anchor="${pts.length === 1 ? 'middle' : 'end'}" style="fill:var(--ink);font-weight:700;font-size:14px">${fm(z.v)}</text></svg><div class="tip" hidden></div>`;
     const svg = el.firstChild, tip = el.lastChild, cx = svg.querySelector('.cx'), dot = svg.querySelector('.dot'), end = svg.querySelector('.end'); let cur = pts.length - 1;
     const show = i => { cur = i; const p = pts[i], x = X(p); cx.setAttribute('x1', x); cx.setAttribute('x2', x); cx.setAttribute('visibility', 'visible'); dot.setAttribute('cx', x); dot.setAttribute('cy', Y(p.v)); end.setAttribute('visibility', 'hidden');
-      tip.textContent = ''; const s = document.createElement('b'); s.textContent = fm(p.v); tip.append(s, dlong(p.date)); tip.hidden = false; const tw = tip.offsetWidth; tip.style.left = Math.max(0, Math.min(W - tw, x - tw / 2)) + 'px'; tip.style.top = Y(p.v) > 96 ? '0' : (H - b - 52) + 'px'; };
+      tip.textContent = ''; const s = document.createElement('b'); s.textContent = fm(p.v); tip.append(s, sesDate(p, p.date)); tip.hidden = false; const tw = tip.offsetWidth; tip.style.left = Math.max(0, Math.min(W - tw, x - tw / 2)) + 'px'; tip.style.top = Y(p.v) > 96 ? '0' : (H - b - 52) + 'px'; };
     const hide = () => { tip.hidden = true; cx.setAttribute('visibility', 'hidden'); end.setAttribute('visibility', 'visible'); dot.setAttribute('cx', X(z)); dot.setAttribute('cy', Y(z.v)); };
     const at = e => { const x = (e.clientX - svg.getBoundingClientRect().left); let bi = 0; pts.forEach((p, i) => { if (Math.abs(X(p) - x) < Math.abs(X(pts[bi]) - x)) bi = i; }); show(bi); };
     svg.addEventListener('pointermove', at); svg.addEventListener('pointerdown', at); svg.addEventListener('pointerleave', e => { if (e.pointerType === 'mouse') hide(); });
@@ -596,7 +599,7 @@
   const LOOK = { dark: 'Dunkel', light: 'Hell', auto: 'Wie am Handy' };
   const vProfil = () => { const p = st.profile, g = st.settings; return `<div class="head"><h1>Profil</h1></div>${menu([
       row('psub', 'body', 'Körperdaten', nf(L.bwAt(st, today())) + ' kg'), row('psub', 'goals', 'Tagesziele', nf(g.sleepGoal) + ' h, ' + L.proteinGoal(st, today()) + ' g' + (g.kcalGoal ? ', ' + nf(g.kcalGoal) + ' kcal' : ''))])}<div class="gap"></div>${menu([
-      row('psub', 'data', 'Daten sichern', g.lastExport ? dlong(g.lastExport) : 'Noch keine Sicherung'), row('psub', 'look', 'Einstellungen')])}<div class="gap"></div>${menu([
+      TABS.freunde && row('notes', '', 'Notizen übernehmen', 'mit KI'), row('psub', 'data', 'Daten sichern', g.lastExport ? dlong(g.lastExport) : 'Noch keine Sicherung'), row('psub', 'look', 'Einstellungen')])}<div class="gap"></div>${menu([
       row('tab', 'wissen', 'Wissen und Quellen'), row('psub', 'install', 'App installieren')])}`; };
   const AGE = a => a == null ? 'Keine Angabe' : a < 1 ? 'Unter 1 Jahr' : a < 2 ? '1 bis 2 Jahre' : 'Über 2 Jahre';
   const sportPick = on => `<div class="chips" id="sp-list">${Object.keys(SPORTS).map(k => `<label><input type="checkbox" name="sp" value="${k}" ${on.includes(k) ? 'checked' : ''}>${spName(k)}</label>`).join('')}</div>`;
@@ -817,6 +820,24 @@
     ui.tab = 'plan'; ui.seg = 'woche'; ui.work = false; commit(); scrollTo(0, 0);
     toast('Plan übernommen' + (n ? ', ' + n + (n === 1 ? ' neue Übung' : ' neue Übungen') : ''), 'Rückgängig', () => { st = JSON.parse(old); commit('Alter Plan ist wieder da'); });
   }, $, esc, nf, head, openSheet, closeSheet, toast, rankImg, today, dlong, weekCard, menu, row, fold, photo: (d, on) => setDay(d, r => { if (on) r.foto = true; else delete r.foto; }), state: () => st, render: () => render(), visible: () => ui.tab === 'freunde' && !sheet.open || !!social.news() }); Object.assign(A, social.actions); }
+  if (social) Object.assign(A, Notizen.create({ $, esc, head, openSheet, closeSheet, toast, sheet, fold, today, dlong, LIB, MUSCLES, addDays: L.addDays, state: () => st, api: social.api, on: social.on, account: () => A.tab('freunde'), apply: plan => {
+    const old = JSON.stringify(st), t = Date.now(); let n = 0, skip = 0;
+    for (const g of plan) {
+      let e = g.to.startsWith('e:') && ex(g.to.slice(2));
+      if (!e) {
+        const l = g.to.startsWith('l:') && LIB.find(x => x.lib === g.to.slice(2));
+        e = (l && findLib(l.lib)) || (l ? fromLib(l) : { id: L.uid(), name: g.name, goal: 'hyper', muscles: [g.mus], secondary: [], bwPct: 0, step: 2.5, baseline: [], baselineDate: null, repMin: null, repMax: null, sets: null, rest: null, std: null, lib: null, note: '', archived: false });
+        if (!ex(e.id)) st.exercises.push(e); e.archived = false;
+      }
+      skip += g.skip;
+      // Zeitstempel nur für die Reihenfolge am selben Tag, immer vor eigenen Einträgen
+      for (const s of g.list) for (const x of s.sets) st.sets.push({ id: L.uid() + n, exId: e.id, date: s.day, ts: new Date(s.day + 'T06:00:00').getTime() + n++, weight: x.w, reps: x.r, rir: null, q: null, height: null, bw: L.bwAt(st, s.day), warm: false, goal: e.goal, old: s.old });
+    }
+    if (!save()) { st = JSON.parse(old); return false; }
+    ui.sel = ui.form = null; closeSheet(); render();
+    toast(n + (n === 1 ? ' Satz' : ' Sätze') + ' übernommen' + (skip ? ', ' + skip + ' schon eingetragen' : ''), 'Rückgängig', () => { st = JSON.parse(old); commit('Notizen sind wieder weg'); });
+    return true;
+  } }).actions);
   food = Food.create({ $, esc, nf, head, row, menu, fold, openSheet, closeSheet, toast, parse, r1, sheet, dayToggle, calendar, gdate, setDay, protSheet, basics: D.FOODS, uid: L.uid, save, state: () => st, energy: L.energy, KCAL: L.KCAL, days: () => st.plan ? st.plan.filter(d => d.items.length || d.vb).length : 0, profile: () => { render(); profView('goals'); }, goal: d => L.proteinDay(st, d, today()).goal, today, go: d => { ui.gd = L.diffDays(d, today()); protSheet(); }, sync: () => { L.sync(st, today()); save(); render(); }, L, kg: d => L.bwAt(st, d) });
   Object.assign(A, food.actions);
   theme(); render();
