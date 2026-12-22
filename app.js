@@ -737,7 +737,7 @@
      Am iPhone legt sich die Tastatur über die Seite, ohne sie kleiner zu machen. Nur visualViewport kennt den sichtbaren Teil.
      Solange getippt wird, sitzt das Blatt über der Tastatur und die Seite rollt so, dass Feld und nächster Knopf sichtbar sind. */
   const vv = window.visualViewport;
-  const typing = () => { const a = document.activeElement; return a && a.matches('textarea,input:not([type=checkbox]):not([type=radio]):not([type=date]):not([type=file])') ? a : null; };
+  const typing = () => { const a = document.activeElement; return a && a.matches('textarea,input:not([type=checkbox]):not([type=radio]):not([type=date]):not([type=file]):not([type=range])') ? a : null; };
   let kbT;
   function fitKb(move) {
     const on = !!typing() && vv.scale < 1.1 && innerHeight - vv.height > 120 * zoom;

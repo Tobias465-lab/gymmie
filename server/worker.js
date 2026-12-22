@@ -6,10 +6,12 @@ export const FIELDS = ['rank', 'streak', 'training', 'bests', 'sleep', 'protein'
 const VIS = [...FIELDS, 'photo', 'food'];
 const TABLE = { gym: 'photos', food: 'meals' }, kindOf = b => b.kind === 'food' ? 'food' : 'gym';
 const DEFAULT_VIS = { rank: true, streak: true, training: false, bests: false, sleep: false, protein: false, weight: false, photo: true, food: true };
+// Neue Konten der aktuellen App: alles vorausgewählt. Die App zeigt die Liste vor jeder Anfrage und jeder Annahme.
+const OPEN_VIS = Object.fromEntries(VIS.map(f => [f, true]));
 const NAME = /^[\p{L}\p{N}_.-]{3,20}$/u, AUTH = /^[A-Za-z0-9_-]{43}$/, ID = /^[a-f0-9]{24}$/, DATE = /^\d{4}-\d{2}-\d{2}$/;
 const DAY = 86400000, SESSION = 180 * DAY, MAX_FRIENDS = 100;
 // Fotos: base64-JPEG, klein gerechnet von der App. 7 Tage sichtbar, danach löscht sie der stündliche Lauf.
-const KEEP = 7 * DAY, MAX_PHOTO = 300000, MAX_PHOTOS = 1500, JPEG = /^\/9j\/[A-Za-z0-9+/]+={0,2}$/;
+const KEEP = 7 * DAY, MAX_PHOTO = 300000, MAX_PHOTOS = 1500, MAX_AVATAR = 40000, JPEG = /^\/9j\/[A-Za-z0-9+/]+={0,2}$/;
 
 class Fail extends Error { constructor(status, msg) { super(msg); this.status = status; } }
 const fail = (status, msg) => { throw new Fail(status, msg); };
@@ -25,6 +27,8 @@ const SCHEMA = [
   'CREATE INDEX IF NOT EXISTS photos_created ON photos (created)',
   'CREATE TABLE IF NOT EXISTS meals (owner TEXT NOT NULL, date TEXT NOT NULL, created INTEGER NOT NULL, img TEXT NOT NULL, PRIMARY KEY (owner, date))',
   'CREATE INDEX IF NOT EXISTS meals_created ON meals (created)',
+  // Profilbild: freiwillig, eins pro Konto, nur für angenommene Freunde. Bleibt, bis man es löscht.
+  'CREATE TABLE IF NOT EXISTS avatars (owner TEXT PRIMARY KEY, at INTEGER NOT NULL, img TEXT NOT NULL)',
   'CREATE TABLE IF NOT EXISTS hits (k TEXT PRIMARY KEY, n INTEGER NOT NULL, until INTEGER NOT NULL)'
 ];
 let ready = null;
@@ -73,6 +77,12 @@ const readVis = (v, all) => {
   for (const f of VIS) if (typeof v[f] === 'boolean') o[f] = v[f]; else if (all) o[f] = f === 'photo' || (f === 'food' && o.photo);
   return o;
 };
+// Auswahl für einen neuen Freund: Abgewähltes bleibt fest abgewählt, alles andere folgt den allgemeinen Einstellungen, wo sie schon passen.
+const pickVis = (v, vis) => {
+  const own = readVis(v, false), all = withFood({ photo: true, ...vis }), o = {};
+  for (const f of VIS) if (typeof own[f] === 'boolean' && (!own[f] || all[f] !== true || (f === 'food' && own.photo === false))) o[f] = own[f];
+  return JSON.stringify(o);
+};
 const json = s => { try { return JSON.parse(s) || {}; } catch (e) { return {}; } };
 export const filter = (data, vis, own) => { const o = {}; for (const f of FIELDS) if ((typeof own[f] === 'boolean' ? own[f] : vis[f]) === true && data[f]) o[f] = data[f]; return o; };
 // Essensfotos: Ohne eigene Einstellung gilt, was für Gym-Fotos eingestellt ist.
@@ -80,11 +90,11 @@ const withFood = v => typeof v.food === 'boolean' || typeof v.photo !== 'boolean
 const ownFood = v => typeof v.food !== 'boolean' && v.photo === false ? { ...v, food: false } : v;
 const sees = (kind, vis, own) => { const f = kind === 'food' ? 'food' : 'photo', o = ownFood(own); return typeof o[f] === 'boolean' ? o[f] : withFood(vis)[f] !== false; };
 
-/* Nur speichern, was zumindest ein Freund sehen darf oder was allgemein freigegeben ist. */
+/* Nur speichern, was zumindest ein Freund sehen darf. Offene eigene Anfragen zählen mit, die Auswahl dafür ist schon getroffen. */
 async function prune(db, id, vis, data) {
-  const { results } = await db.prepare("SELECT vis FROM links WHERE owner = ? AND state = 'ok'").bind(id).all();
+  const { results } = await db.prepare("SELECT vis FROM links WHERE owner = ? AND state IN ('ok', 'asked')").bind(id).all();
   const own = results.map(r => json(r.vis)), o = {};
-  for (const f of FIELDS) if (data[f] && (vis[f] || own.some(v => v[f] === true))) o[f] = data[f];
+  for (const f of FIELDS) if (data[f] && own.some(v => (typeof v[f] === 'boolean' ? v[f] : vis[f]) === true)) o[f] = data[f];
   return o;
 }
 
@@ -115,24 +125,26 @@ const expire = db => db.batch(Object.values(TABLE).map(t => db.prepare(`DELETE F
 async function me(db, u) {
   const vis = withFood({ photo: true, ...json(u.vis) });
   const shots = t => db.prepare(`SELECT owner, date, created FROM ${t} WHERE created > ?1 AND (owner = ?2 OR owner IN (SELECT owner FROM links WHERE friend = ?2 AND state = 'ok')) ORDER BY created DESC`).bind(Date.now() - KEEP, u.id);
-  const [mine, theirs, gym, food] = (await db.batch([
+  const [mine, theirs, gym, food, faces] = (await db.batch([
     db.prepare('SELECT l.friend AS id, l.state, l.vis, u.name FROM links l JOIN users u ON u.id = l.friend WHERE l.owner = ?').bind(u.id),
     db.prepare("SELECT l.owner AS id, l.state, l.vis, u.name, u.vis AS uvis, u.data, u.updated FROM links l JOIN users u ON u.id = l.owner WHERE l.friend = ? AND l.state != 'blocked'").bind(u.id),
-    shots('photos'), shots('meals')
+    shots('photos'), shots('meals'),
+    db.prepare("SELECT owner, at FROM avatars WHERE owner = ?1 OR owner IN (SELECT owner FROM links WHERE friend = ?1 AND state = 'ok')").bind(u.id)
   ])).map(r => r.results);
   const by = Object.fromEntries(mine.map(m => [m.id, m]));
   const photos = (list, id) => list.filter(p => p.owner === id).map(p => ({ date: p.date, at: p.created }));
+  const face = Object.fromEntries(faces.map(f => [f.owner, f.at]));
   const pick = l => l.map(({ id, name }) => ({ id, name }));
   return {
-    id: u.id, name: u.name, vis, photos: photos(gym, u.id), meals: photos(food, u.id),
-    friends: theirs.filter(t => t.state === 'ok' && by[t.id] && by[t.id].state === 'ok').map(t => ({ id: t.id, name: t.name, updated: t.updated, data: filter(json(t.data), json(t.uvis), json(t.vis)), vis: ownFood(json(by[t.id].vis)), photos: sees('gym', json(t.uvis), json(t.vis)) ? photos(gym, t.id) : [], meals: sees('food', json(t.uvis), json(t.vis)) ? photos(food, t.id) : [] })),
+    id: u.id, name: u.name, vis, face: face[u.id] || null, photos: photos(gym, u.id), meals: photos(food, u.id),
+    friends: theirs.filter(t => t.state === 'ok' && by[t.id] && by[t.id].state === 'ok').map(t => ({ id: t.id, name: t.name, face: face[t.id] || null, updated: t.updated, data: filter(json(t.data), json(t.uvis), json(t.vis)), vis: ownFood(json(by[t.id].vis)), photos: sees('gym', json(t.uvis), json(t.vis)) ? photos(gym, t.id) : [], meals: sees('food', json(t.uvis), json(t.vis)) ? photos(food, t.id) : [] })),
     incoming: pick(theirs.filter(t => t.state === 'asked' && !(by[t.id] && by[t.id].state === 'blocked'))),
-    outgoing: pick(mine.filter(m => m.state === 'asked')), blocked: pick(mine.filter(m => m.state === 'blocked'))
+    outgoing: mine.filter(m => m.state === 'asked').map(m => ({ id: m.id, name: m.name, vis: ownFood(json(m.vis)) })), blocked: pick(mine.filter(m => m.state === 'blocked'))
   };
 }
-const accept = (db, a, b) => db.batch([
+const accept = (db, a, b, vis) => db.batch([
   db.prepare("UPDATE links SET state = 'ok' WHERE owner = ? AND friend = ? AND state = 'asked'").bind(b, a),
-  db.prepare("INSERT INTO links (owner, friend, state) SELECT ?1, ?2, 'ok' WHERE EXISTS (SELECT 1 FROM links WHERE owner = ?2 AND friend = ?1 AND state = 'ok') ON CONFLICT (owner, friend) DO UPDATE SET state = 'ok'").bind(a, b)
+  db.prepare("INSERT INTO links (owner, friend, state, vis) SELECT ?1, ?2, 'ok', ?3 WHERE EXISTS (SELECT 1 FROM links WHERE owner = ?2 AND friend = ?1 AND state = 'ok') ON CONFLICT (owner, friend) DO UPDATE SET state = 'ok', vis = CASE WHEN state = 'ok' THEN vis ELSE ?3 END").bind(a, b, vis)
 ]);
 const friendCount = async (db, id) => (await db.prepare('SELECT COUNT(*) AS n FROM links WHERE owner = ?').bind(id).first()).n;
 
@@ -142,7 +154,7 @@ const OPEN = {
     await limit(db, 'reg:' + ip, 5, DAY);
     const id = rand(12), salt = rand(16), code = newCode(), now = Date.now();
     const r = await db.prepare('INSERT INTO users (id, name, key, salt, hash, rec, vis, data, updated, created) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT (key) DO NOTHING')
-      .bind(id, name, nameKey(name), salt, await sha(salt + auth), await sha(cleanCode(code)), JSON.stringify(DEFAULT_VIS), '{}', now, now).run();
+      .bind(id, name, nameKey(name), salt, await sha(salt + auth), await sha(cleanCode(code)), JSON.stringify(b.all === true ? OPEN_VIS : DEFAULT_VIS), '{}', now, now).run();
     if (!r.meta.changes) fail(409, 'Diesen Namen gibt es schon. Nimm einen anderen.');
     return { token: await session(db, id), code, name };
   },
@@ -205,15 +217,15 @@ const USER = {
     ])).map(r => r.results[0]);
     if (mine && mine.state === 'blocked') fail(400, 'Du hast diese Person blockiert. Heb das zuerst auf.');
     if (mine) fail(400, mine.state === 'ok' ? 'Ihr seid schon befreundet.' : 'Deine Anfrage ist schon unterwegs.');
-    if (back && back.state === 'asked') await accept(db, u.id, f.id);
+    if (back && back.state === 'asked') await accept(db, u.id, f.id, pickVis(b.vis, json(u.vis)));
     // Wer blockiert wurde, erfährt das nicht: Die Anfrage bleibt für die andere Person unsichtbar.
-    else await db.prepare("INSERT INTO links (owner, friend, state) VALUES (?, ?, 'asked') ON CONFLICT DO NOTHING").bind(u.id, f.id).run();
+    else await db.prepare("INSERT INTO links (owner, friend, state, vis) VALUES (?, ?, 'asked', ?) ON CONFLICT DO NOTHING").bind(u.id, f.id, pickVis(b.vis, json(u.vis))).run();
     return me(db, u);
   },
   async accept(db, u, b) {
     const id = readId(b.id);
     if (await friendCount(db, u.id) >= MAX_FRIENDS) fail(400, 'Du hast schon ' + MAX_FRIENDS + ' Freunde und Anfragen.');
-    await accept(db, u.id, id); return me(db, u);
+    await accept(db, u.id, id, pickVis(b.vis, json(u.vis))); return me(db, u);
   },
   // Ablehnen, zurückziehen und entfernen. Eine Blockade der anderen Seite bleibt dabei bestehen.
   async remove(db, u, b) {
@@ -254,6 +266,20 @@ const USER = {
     await db.prepare(`DELETE FROM ${TABLE[kindOf(b)]} WHERE owner = ? AND date = ?`).bind(u.id, day(b.date) || fail(400, 'Ungültige Anfrage.')).run();
     return me(db, u);
   },
+  async avatar(db, u, b) {
+    await limit(db, 'avatar:' + u.id, 30, DAY);
+    if (b.img === null) await db.prepare('DELETE FROM avatars WHERE owner = ?').bind(u.id).run();
+    else {
+      if (typeof b.img !== 'string' || b.img.length > MAX_AVATAR || !JPEG.test(b.img)) fail(400, 'Mit dem Bild stimmt etwas nicht. Nimm ein anderes.');
+      await db.prepare('INSERT INTO avatars (owner, at, img) VALUES (?1, ?2, ?3) ON CONFLICT (owner) DO UPDATE SET at = ?2, img = ?3').bind(u.id, Date.now(), b.img).run();
+    }
+    return me(db, u);
+  },
+  async avatarget(db, u, b) {
+    const id = readId(b.id);
+    const p = await db.prepare("SELECT img FROM avatars WHERE owner = ?1 AND (?1 = ?2 OR EXISTS (SELECT 1 FROM links l JOIN links r ON r.owner = l.friend AND r.friend = l.owner AND r.state = 'ok' WHERE l.owner = ?1 AND l.friend = ?2 AND l.state = 'ok'))").bind(id, u.id).first();
+    return p || fail(404, 'Dieses Bild gibt es nicht mehr.');
+  },
   async password(db, u, b) {
     await limit(db, 'pw:' + u.id, 10, DAY / 24);
     if (!(await pass(u, readAuth(b.old)))) fail(403, 'Das bisherige Passwort stimmt nicht.');
@@ -270,6 +296,7 @@ const USER = {
     await db.batch([
       db.prepare('DELETE FROM photos WHERE owner = ?').bind(u.id),
       db.prepare('DELETE FROM meals WHERE owner = ?').bind(u.id),
+      db.prepare('DELETE FROM avatars WHERE owner = ?').bind(u.id),
       db.prepare('DELETE FROM links WHERE owner = ?1 OR friend = ?1').bind(u.id),
       db.prepare('DELETE FROM sessions WHERE user = ?').bind(u.id),
       db.prepare('DELETE FROM users WHERE id = ?').bind(u.id)
@@ -289,7 +316,7 @@ export default {
       const op = url.pathname.slice(5), open = Object.hasOwn(OPEN, op);
       if (!open && !Object.hasOwn(USER, op)) fail(404, 'Das gibt es nicht.');
       if (req.method !== 'POST' || !/^application\/json\b/.test(req.headers.get('Content-Type') || '')) fail(405, 'Ungültige Anfrage.');
-      const raw = await req.text(); if (raw.length > (op === 'photo' ? MAX_PHOTO + 200 : 10000)) fail(413, 'Zu viele Daten.');
+      const raw = await req.text(); if (raw.length > (op === 'photo' ? MAX_PHOTO + 200 : op === 'avatar' ? MAX_AVATAR + 200 : 10000)) fail(413, 'Zu viele Daten.');
       let b; try { b = JSON.parse(raw); } catch (e) { fail(400, 'Ungültige Anfrage.'); }
       if (!b || typeof b !== 'object' || Array.isArray(b)) fail(400, 'Ungültige Anfrage.');
       await init(env.DB);

@@ -51,7 +51,8 @@
       return j;
     }
     const setMe = m => { if (!acc) return; acc.me = m; acc.at = Date.now(); store(); };
-    const seen = f => acc.me && (acc.me.vis[f] || acc.me.friends.some(x => x.vis[f] === true));
+    const sharesWith = (x, f) => x.vis && typeof x.vis[f] === 'boolean' ? x.vis[f] : acc.me.vis[f] === true;
+    const seen = f => acc.me && [...acc.me.friends, ...acc.me.outgoing].some(x => sharesWith(x, f));
     async function push(force) {
       if (!acc || !acc.me || !state().profile.weights.length) return;
       const all = summary(state(), today()), data = {};
@@ -81,7 +82,7 @@
         ${m === 'reset' ? field('s-code', 'Notfallcode', 'text', 'off') : ''}
         ${field('s-pw', m === 'in' ? 'Passwort' : 'Passwort, mindestens ' + MIN + ' Zeichen', 'password', m === 'in' ? 'current-password' : 'new-password')}
         ${err}<button class="btn pri" style="margin-top:16px" type="submit">${{ new: 'Konto anlegen', in: 'Anmelden', reset: 'Passwort ändern' }[m]}</button></form>
-        ${m === 'new' ? '<p class="small mute" style="margin-top:12px">Am Server liegen dein Name, ein Prüfwert deines Passworts und nur die Werte und Fotos, die du für Freunde freigibst. Unter 14 Jahren frag bitte deine Eltern.</p>' : ''}
+        ${m === 'new' ? '<p class="small mute" style="margin-top:12px">Am Server liegen dein Name, ein Prüfwert deines Passworts und nur die Werte und Bilder, die du für Freunde freigibst. Unter 14 Jahren frag bitte deine Eltern.</p>' : ''}
         ${m === 'in' ? '<button class="txt" data-a="sform" data-v="reset">Passwort vergessen</button>' : ''}`);
     }
     async function submit() {
@@ -92,7 +93,7 @@
       if (mode !== 'in' && pw.toLowerCase().includes(name.toLowerCase())) return showErr('Das Passwort darf deinen Namen nicht enthalten.');
       const b = $('#s-form button[type=submit]'), t = b.textContent; busy = true; b.textContent = 'Moment …';
       try {
-        const auth = await derive(name, pw), r = await api({ new: 'register', in: 'login', reset: 'reset' }[mode], { name, auth, code: val('s-code') }, true);
+        const auth = await derive(name, pw), r = await api({ new: 'register', in: 'login', reset: 'reset' }[mode], { name, auth, code: val('s-code'), all: true }, true);
         acc = { token: r.token, name: r.name, me: null }; store(); setMe(await api('me')); push(true).catch(() => {});
         render(); if (r.code) codeSheet(r.code); else { closeSheet(); toast('Angemeldet'); }
       } catch (e) { b.textContent = t; showErr(e.message); }
@@ -114,16 +115,47 @@
     const shotsOf = f => (f.photos || []).filter(live), inWeek = f => shotsOf(f).filter(p => p.date >= L.weekStart(today())).length;
     const feed = m => [{ id: m.id, name: 'Du', photos: m.photos, meals: m.meals }, ...m.friends].flatMap(f => [...shotsOf(f).map(p => ({ p, kind: 'gym' })), ...(f.meals || []).filter(live).map(p => ({ p, kind: 'food' }))].map(({ p, kind }) => ({ id: f.id, name: f.name, kind, date: p.date, at: p.at, k: [f.id, p.date, p.at, kind].join('|') }))).sort((a, b) => b.at - a.at);
     async function getPic(k) {
-      if (!pics.has(k)) { const [id, date, , kind] = k.split('|'), r = await api('photoget', { id, date, kind }); pics.set(k, r.img); if (pics.size > 30) pics.delete(pics.keys().next().value); }
+      if (!pics.has(k)) { const [id, date, , kind] = k.split('|'), r = await api('photoget', { id, date, kind }); pics.set(k, r.img); if (pics.size > 60) pics.delete(pics.keys().next().value); }
       return pics.get(k);
     }
     // Lädt nur Bilder, die zu sehen sind. Sie bleiben im Arbeitsspeicher und werden nicht am Gerät abgelegt.
     const loader = window.IntersectionObserver && new IntersectionObserver(es => es.forEach(e => { if (!e.isIntersecting) return; loader.unobserve(e.target); getPic(e.target.dataset.pic).then(b => { e.target.src = src(b); }, () => {}); }));
-    const fillPics = () => document.querySelectorAll('img[data-pic]:not([src])').forEach(i => pics.has(i.dataset.pic) ? i.src = src(pics.get(i.dataset.pic)) : loader && loader.observe(i));
+    /* Profilbild oder Anfangsbuchstabe. Die Farbe hängt an der Kennung und bleibt damit gleich. */
+    const HUES = ['#2f6fde', '#b4437a', '#1f8a5b', '#a8611a', '#7a52cc', '#b23b3b', '#14808f', '#6b7a1c'], faces = new Map();
+    const hue = id => HUES[[...String(id)].reduce((a, x) => (a * 31 + x.charCodeAt(0)) >>> 0, 7) % HUES.length];
+    const avatar = (f, big) => `<span class="av${big ? ' big' : ''}" style="background:${hue(f.id)}" aria-hidden="true">${esc([...f.name][0].toUpperCase())}${f.face ? `<img data-face="${esc(f.id + '|' + f.face)}" alt="" hidden>` : ''}</span>`;
+    function fillFaces() {
+      document.querySelectorAll('img[data-face]:not([src])').forEach(i => {
+        const k = i.dataset.face; if (!faces.has(k)) { const p = api('avatarget', { id: k.split('|')[0] }).then(r => r.img); faces.set(k, p); p.catch(() => faces.delete(k)); }
+        faces.get(k).then(b => { i.src = src(b); i.hidden = false; }, () => {});
+      });
+    }
+    const self = m => ({ id: m.id, name: m.name, face: m.face });
+    const fillPics = () => { fillFaces(); fillShots(); };
+    const fillShots = () => document.querySelectorAll('img[data-pic]:not([src])').forEach(i => pics.has(i.dataset.pic) ? i.src = src(pics.get(i.dataset.pic)) : loader && loader.observe(i));
+    const thumb = (p, more) => `<button data-a="${more ? 'pperson' : 'pview'}" data-v="${esc(more ? p.id : p.k)}" aria-label="${more ? 'Alle Fotos' : KIND[p.kind].n + ', ' + esc(when(p.at))}"><img data-pic="${esc(p.k)}" alt="">${more ? `<b class="more">+${more}</b>` : `<span>${KIND[p.kind].l} · ${esc(new Date(p.at).toLocaleDateString('de-DE', { weekday: 'short' }))}</span>`}</button>`;
+    /* Eine Karte pro Person mit den letzten 3 Fotos. Wer zuletzt geteilt hat, steht oben, die eigenen Fotos kommen zum Schluss. */
+    let allCards = false;
+    function photoCards(m) {
+      const by = new Map(); feed(m).forEach(p => by.has(p.id) ? by.get(p.id).push(p) : by.set(p.id, [p]));
+      const list = m.friends.filter(f => by.has(f.id)).sort((a, b) => by.get(b.id)[0].at - by.get(a.id)[0].at), quiet = m.friends.filter(f => !by.has(f.id));
+      const show = allCards || list.length <= 5 ? list : list.slice(0, 4);
+      const card = (f, name) => { const l = by.get(f.id), n = l.length; return `<section class="who"><button class="whoh" data-a="pperson" data-v="${esc(f.id)}">${avatar(f)}<span class="grow"><b>${esc(name)}</b><span class="small mute">Zuletzt ${esc(when(l[0].at))}</span></span><span class="small mute">${n} ${n === 1 ? 'Foto' : 'Fotos'} ›</span></button><div class="shots">${l.slice(0, 3).map((p, i) => thumb(p, i === 2 && n > 3 ? n - 2 : 0)).join('')}</div></section>`; };
+      if (!by.size) return '<p class="small mute" style="margin-top:8px">Noch keine Fotos in den letzten 7 Tagen.</p>';
+      return show.map(f => card(f, f.name)).join('') + (show.length < list.length ? `<button class="btn" style="margin-top:10px" data-a="pall">${list.length - show.length} weitere Freunde</button>` : '') + (by.has(m.id) ? card(self(m), 'Deine Fotos') : '') +
+        (list.length && quiet.length ? `<p class="small mute" style="margin-top:10px">Diese Woche noch nichts von ${esc(quiet.slice(0, 5).map(f => f.name).join(', '))}${quiet.length > 5 ? ' und ' + (quiet.length - 5) + ' weiteren' : ''}.</p>` : '');
+    }
+    function personSheet(id) {
+      const m = acc && acc.me; if (!m) return; const own = id === m.id, f = own ? self(m) : friend(id), l = f ? feed(m).filter(p => p.id === id) : [];
+      if (!l.length) return closeSheet();
+      const days = [...new Set(l.map(p => p.date))].sort().reverse();
+      openSheet(head(own ? 'Deine Fotos' : f.name) + `<div class="center">${avatar(f, true)}</div>${days.map(d => `<h3 class="sec">${esc(d === today() ? 'Heute' : dlong(d))}</h3><div class="shots">${l.filter(p => p.date === d).map(p => thumb(p)).join('')}</div>`).join('')}<p class="small mute" style="margin-top:16px">Fotos verschwinden nach 7 Tagen.</p>${own ? '' : `<button class="btn" style="margin-top:12px" data-a="sfriend" data-v="${esc(id)}">Werte von ${esc(f.name)}</button>`}`);
+      fillPics();
+    }
     async function picSheet(k) {
       const p = acc && acc.me && feed(acc.me).find(x => x.k === k); if (!p) return;
       const own = p.id === acc.me.id;
-      openSheet(head(own ? 'Dein ' + KIND[p.kind].n : p.name) + `<img class="photo" id="ph-big" alt="${KIND[p.kind].n} von ${esc(p.name)}"><p class="small mute" style="margin-top:10px">Hochgeladen ${esc(when(p.at))}. Verschwindet am ${esc(new Date(p.at + 7 * 864e5).toLocaleDateString('de-DE', { weekday: 'long' }))}.</p>${err}${own ? `<button class="btn bad" style="margin-top:14px" data-a="pdel" data-v="${p.kind}|${esc(p.date)}">Foto löschen</button>${p.kind === 'gym' ? '<p class="small mute" style="margin-top:8px">Dann fallen auch die Punkte für das Foto weg.</p>' : ''}` : ''}`);
+      openSheet(head(own ? 'Dein ' + KIND[p.kind].n : p.name, ['pperson', p.id]) + `<img class="photo" id="ph-big" alt="${KIND[p.kind].n} von ${esc(p.name)}"><p class="small mute" style="margin-top:10px">${KIND[p.kind].n}, hochgeladen ${esc(when(p.at))}. Verschwindet am ${esc(new Date(p.at + 7 * 864e5).toLocaleDateString('de-DE', { weekday: 'long' }))}.</p>${err}${own ? `<button class="btn bad" style="margin-top:14px" data-a="pdel" data-v="${p.kind}|${esc(p.date)}">Foto löschen</button>${p.kind === 'gym' ? '<p class="small mute" style="margin-top:8px">Dann fallen auch die Punkte für das Foto weg.</p>' : ''}` : ''}`);
       try { const b = await getPic(k), i = $('#ph-big'); if (i) i.src = src(b); } catch (e) { showErr(e.message); }
     }
     let kind = 'gym', cam = null, shot = null, facing = 'environment', camRun = 0;
@@ -162,7 +194,7 @@
       if (!acc) return `<div class="head"><h1>Freunde</h1></div><section class="hero"><h1 style="margin:0">Vergleich dich mit Freunden</h1><p class="why">Rangliste und Fotos mit deinen Freunden. Du bestimmst, wer was von dir sieht.</p><button class="btn pri" data-a="sform" data-v="new">Konto anlegen</button><button class="btn" style="margin-top:10px" data-a="sform" data-v="in">Anmelden</button></section><p class="small mute" style="margin-top:14px">Das Konto ist freiwillig. Ohne Konto bleibt alles wie bisher nur auf diesem Gerät.</p>`;
       const m = acc.me; if (!m) return `<div class="head"><h1>Freunde</h1></div><p class="mute">Freunde werden geladen. Dafür brauchst du Internet.</p><button class="btn" style="margin-top:12px" data-a="sload">Neu laden</button>`;
       setTimeout(fillPics, 0);
-      const pf = feed(m), all = [{ me: true, name: m.name, photos: m.photos, data: summary(state(), today()) }, ...m.friends];
+      const all = [{ me: true, name: m.name, photos: m.photos, data: summary(state(), today()) }, ...m.friends];
       const sorted = k => all.map(f => ({ ...f, v: BOARDS[k][1](f.data) })).sort((a, b) => (b.v == null ? -1 : b.v) - (a.v == null ? -1 : a.v) || a.name.localeCompare(b.name, 'de'));
       const rows = sorted(board), last = sorted('prev'), own = L.weekScore(state(), today());
       return `<div class="head"><h1>Freunde</h1><button class="btn" style="width:auto" data-a="sacc">Konto</button></div>
@@ -171,13 +203,18 @@
         <div class="chips eq">${['week', 'total', 'streak'].map(k => `<button data-a="sboard" data-v="${k}" aria-pressed="${board === k}">${BOARDS[k][0]}</button>`).join('')}</div>
         <div class="list">${rows.map((f, i) => { const r = f.data.rank && L.rankOf(f.data.rank.total); return `<button class="item ${f.me ? 'mine' : ''}" data-a="${f.me ? 'sacc' : 'sfriend'}" data-v="${esc(f.id || '')}"><span class="pos">${f.v == null ? '–' : rows.findIndex(x => x.v === f.v) + 1}</span>${r ? `<img src="${rankImg(r.i)}" alt="${r.name}">` : ''}<span class="grow"><b>${esc(f.name)}</b><span class="small mute">${esc([f.me ? 'Du' : '', board === 'week' && inWeek(f) ? inWeek(f) + (inWeek(f) === 1 ? ' Foto' : ' Fotos') : ''].filter(Boolean).join(' · '))}</span></span><span class="val ${f.v == null ? 'mute' : ''}">${unit(f.v)}</span></button>`; }).join('')}</div>
         <div class="row" style="justify-content:space-between;margin-top:22px"><h2 style="margin:0">Fotos</h2><button class="btn" style="width:auto" data-a="sshots">Foto teilen</button></div>
-        ${pf.length ? `<div class="shots" style="margin-top:12px">${pf.map(p => `<button data-a="pview" data-v="${esc(p.k)}"><img data-pic="${esc(p.k)}" alt="${KIND[p.kind].n} von ${esc(p.name)}"><b>${esc(p.name)}</b><span class="small mute">${KIND[p.kind].l}, ${esc(when(p.at))}</span></button>`).join('')}</div>` : '<p class="small mute" style="margin-top:8px">Noch keine Fotos in den letzten 7 Tagen.</p>'}
+        ${photoCards(m)}
         <div style="margin-top:18px">${fold('s-week', 'Deine Punkte diese Woche', nf(own.total), c.weekCard() + '<p class="small mute" style="margin-top:12px">Höchstens 1.000 pro Woche. Jeden Montag starten alle bei 0.</p>')}
         ${last[0].v > 0 && m.friends.length ? fold('s-last', 'Letzte Woche', (last[1] && last[1].v === last[0].v ? 'Gleichstand' : last[0].name + ' vorne'), last.map((f, i) => `<div class="setrow"><span>${f.v == null ? '–' : last.findIndex(x => x.v === f.v) + 1}. ${esc(f.name)}</span><b>${f.v === null ? 'verborgen' : f.v === undefined ? 'offen' : nf(f.v)}</b></div>`).join('')) : ''}
         ${m.outgoing.length ? fold('s-out', 'Offene Anfragen', String(m.outgoing.length), m.outgoing.map(f => `<div class="setrow"><span>${esc(f.name)}</span><button class="txt" data-a="sdecline" data-v="${esc(f.id)}">Zurückziehen</button></div>`).join('')) : ''}</div>
         <button class="btn ${m.friends.length ? '' : 'pri'}" style="margin-top:12px" data-a="sadd">Freund hinzufügen</button>`;
     }
-    const addSheet = () => openSheet(head('Freund hinzufügen') + `<form id="s-form2">${field('s-friend', 'Name in Gymmie', 'text', 'off')}${err}<button class="btn pri" style="margin-top:14px" type="submit">Anfrage schicken</button></form><p class="small mute" style="margin-top:10px">Ihr seht euch erst, wenn die Anfrage angenommen ist.</p><h3 style="margin-top:22px">Noch nicht dabei?</h3><p class="mute" style="margin-top:4px">Schick die Adresse von Gymmie und deinen Namen <b>${esc(acc.name)}</b>.</p><button class="btn" style="margin-top:10px" data-a="sinvite">Einladung teilen</button>`);
+    /* Neue Freunde: Alles ist vorausgewählt. Wer unter „Was Freunde sehen“ selbst etwas geändert hat, bekommt die eigene Auswahl vorgeschlagen. */
+    const OLD = ['rank', 'streak', 'photo', 'food'];
+    const picks = () => { const v = acc.me.vis, old = FIELDS.every(([k]) => !!v[k] === OLD.includes(k)); return `<div class="row" style="justify-content:space-between;margin-top:20px"><h3>Das wird geteilt</h3><button type="button" class="txt" style="width:auto;margin:0" data-a="snone">Alles abwählen</button></div><p class="small mute">Wähl ab, was die Person nicht sehen soll. Du kannst es später ändern.</p>${FIELDS.map(([k, n, d]) => `<label class="check"><input type="checkbox" data-pick="${k}" ${old || v[k] ? 'checked' : ''}><span><b>${n}</b><br><span class="small mute">${d}</span></span></label>`).join('')}`; };
+    const picked = () => Object.fromEntries([...document.querySelectorAll('[data-pick]')].map(i => [i.dataset.pick, i.checked]));
+    const acceptSheet = id => { const f = acc.me.incoming.find(x => x.id === id); if (f) openSheet(head(f.name + ' annehmen') + picks() + err + `<button class="btn pri" style="margin-top:14px" data-a="saccept2" data-v="${esc(id)}">Annehmen</button>`); };
+    const addSheet = () => openSheet(head('Freund hinzufügen') + `<form id="s-form2">${field('s-friend', 'Name in Gymmie', 'text', 'off')}${picks()}${err}<button class="btn pri" style="margin-top:14px" type="submit">Anfrage schicken</button></form><p class="small mute" style="margin-top:10px">Ihr seht euch erst, wenn die Anfrage angenommen ist.</p><h3 style="margin-top:22px">Noch nicht dabei?</h3><p class="mute" style="margin-top:4px">Schick die Adresse von Gymmie und deinen Namen <b>${esc(acc.name)}</b>.</p><button class="btn" style="margin-top:10px" data-a="sinvite">Einladung teilen</button>`);
 
     const line = (k, d) => {
       if (!d) return null;
@@ -192,15 +229,48 @@
     function friendSheet(id) {
       const f = friend(id); if (!f) return closeSheet();
       const vis = acc.me.vis, shown = FIELDS.filter(([k]) => f.data[k]);
-      openSheet(head(f.name) + `<div class="card stack">${shown.length ? shown.map(([k, n]) => k === 'bests' ? `<div><span class="small mute">${n}</span>${f.data.bests.map(b => `<div class="setrow"><span>${esc(b.name)}</span><b>${esc(b.v)}</b></div>`).join('')}</div>` : `<div><span class="small mute">${n}</span><br><b>${esc(line(k, f.data[k]))}</b></div>`).join('') : '<p class="mute">Hier ist gerade nichts für dich freigegeben.</p>'}</div>
+      const np = feed(acc.me).filter(p => p.id === id).length;
+      openSheet(head(f.name) + `<div class="center">${avatar(f, true)}</div>${np ? menu([row('pperson', id, 'Fotos', np)]) + '<div class="gap"></div>' : ''}<div class="card stack">${shown.length ? shown.map(([k, n]) => k === 'bests' ? `<div><span class="small mute">${n}</span>${f.data.bests.map(b => `<div class="setrow"><span>${esc(b.name)}</span><b>${esc(b.v)}</b></div>`).join('')}</div>` : `<div><span class="small mute">${n}</span><br><b>${esc(line(k, f.data[k]))}</b></div>`).join('') : '<p class="mute">Hier ist gerade nichts für dich freigegeben.</p>'}</div>
         <div style="margin-top:14px">${fold('s-vis', 'Was ' + f.name + ' von dir sieht', '', FIELDS.map(([k, n]) => { const o = typeof f.vis[k] === 'boolean' ? f.vis[k] : null; return `<label class="setrow"><span>${n}</span><select class="mini" data-sfv="${esc(id)}|${k}">${[[null, 'Wie bei allen (' + (vis[k] ? 'ja' : 'nein') + ')'], [true, 'Ja'], [false, 'Nein']].map(([v, t]) => `<option value="${v}" ${o === v ? 'selected' : ''}>${t}</option>`).join('')}</select></label>`; }).join(''))}</div>
         <div class="btns" style="margin-top:14px"><button class="btn bad" data-a="sremove" data-v="${esc(id)}">Entfernen</button><button class="btn bad" data-a="sblock" data-v="${esc(id)}">Blockieren</button></div>`);
+      fillFaces();
     }
     function accSheet() {
       const m = acc.me; if (!m) return;
-      openSheet(head(m.name) + menu([row('sshare', '', 'Was Freunde sehen', FIELDS.filter(([k]) => m.vis[k]).length + ' von ' + FIELDS.length), m.blocked.length && row('sblocked', '', 'Blockiert', m.blocked.length), row('spw', '', 'Passwort ändern')]) + '<div class="gap"></div>' + menu([row('sout', '', 'Abmelden'), row('sdel', '', 'Konto löschen', '', true)]) + '<p class="small mute" style="margin-top:12px">Das Konto sichert dein Training nicht. Dafür gibt es „Daten sichern“ im Profil.</p>');
+      openSheet(head(m.name) + `<div class="center">${avatar(self(m), true)}</div>` + menu([row('sface', '', 'Profilbild', m.face ? 'Ändern' : 'Hinzufügen'), row('sshare', '', 'Was Freunde sehen', FIELDS.filter(([k]) => m.vis[k]).length + ' von ' + FIELDS.length), m.blocked.length && row('sblocked', '', 'Blockiert', m.blocked.length), row('spw', '', 'Passwort ändern')]) + '<div class="gap"></div>' + menu([row('sout', '', 'Abmelden'), row('sdel', '', 'Konto löschen', '', true)]) + '<p class="small mute" style="margin-top:12px">Das Konto sichert dein Training nicht. Dafür gibt es „Daten sichern“ im Profil.</p>');
+      fillFaces();
     }
-    const shareSheet = () => { const m = acc.me; openSheet(head('Was Freunde sehen', ['sacc']) + FIELDS.map(([k, n, d]) => `<label class="check"><input type="checkbox" data-svis="${k}" ${m.vis[k] ? 'checked' : ''}><span><b>${n}</b><br><span class="small mute">${d}</span></span></label>`).join('') + '<p class="small mute" style="margin-top:14px">Dein Name ist immer sichtbar. Für einzelne Freunde kannst du es ändern, wenn du sie in der Rangliste antippst.</p>'); };
+
+    /* ---------- Profilbild ---------- */
+    let pic = null;
+    function faceSheet(msg) {
+      const m = acc.me; pic = null;
+      openSheet(head('Profilbild', ['sacc']) + `<div class="center">${avatar(self(m), true)}</div>${err}<label class="btn pri file" tabindex="-1">Bild auswählen<input type="file" id="fc-in" accept="image/*"></label>${m.face ? '<button class="btn bad" style="margin-top:10px" data-a="sfacedel">Profilbild löschen</button>' : ''}<p class="small mute" style="margin-top:12px">Freiwillig. Nur Freunde, die du angenommen hast, sehen es. Es bleibt, bis du es löschst.</p>`);
+      fillFaces(); if (msg) showErr(msg);
+    }
+    function faceLoad(file) {
+      if (!file) return; const url = URL.createObjectURL(file), i = new Image();
+      i.onerror = () => { URL.revokeObjectURL(url); faceSheet('Dieses Bild lässt sich nicht öffnen. Nimm ein anderes.'); };
+      i.onload = () => {
+        if (!i.naturalWidth || !$('#fc-in')) return URL.revokeObjectURL(url);
+        pic = { i, z: 100, p: i.naturalHeight > i.naturalWidth ? 35 : 50 };
+        openSheet(head('Profilbild', ['sface']) + `<div class="center"><canvas id="fc-c" width="240" height="240" class="av big" role="img" aria-label="Vorschau"></canvas></div><label class="f"><span>Größe</span><input type="range" id="fc-z" min="100" max="300" value="100"></label><label class="f"><span>Ausschnitt verschieben</span><input type="range" id="fc-p" min="0" max="100" value="${pic.p}"></label>${err}<button class="btn pri" style="margin-top:14px" data-a="sfacesave">Speichern</button>`);
+        faceDraw();
+      };
+      i.src = url;
+    }
+    // Neu gezeichnet: klein, quadratisch und ohne Standortdaten.
+    function faceDraw() {
+      const c2 = $('#fc-c'); if (!c2 || !pic) return; const { i, z, p } = pic, w = i.naturalWidth, h = i.naturalHeight, s = Math.min(w, h) / (z / 100), tall = h >= w, x = c2.getContext('2d');
+      x.fillStyle = '#fff'; x.fillRect(0, 0, 240, 240); x.drawImage(i, (w - s) * (tall ? .5 : p / 100), (h - s) * (tall ? p / 100 : .5), s, s, 0, 0, 240, 240);
+    }
+    const faceSave = () => withBusy(async () => {
+      const c2 = $('#fc-c'); if (!c2) return; let q = .85, d = c2.toDataURL('image/jpeg', q); while (d.length > 38000 && q > .3) d = c2.toDataURL('image/jpeg', q -= .1);
+      setMe(await api('avatar', { img: d.split(',')[1] })); pic = null; render(); accSheet(); toast('Profilbild gespeichert');
+    });
+    // Ausnahmen für einzelne Freunde offen dazuschreiben, damit der Haken nichts Falsches verspricht.
+    const except = k => { const on = !!acc.me.vis[k], l = acc.me.friends.filter(f => sharesWith(f, k) !== on).map(f => esc(f.name)); return l.length ? `<br><b>${on ? 'Nicht für ' : 'Trotzdem für '}${l.join(', ')}</b>` : ''; };
+    const shareSheet = () => { const m = acc.me; openSheet(head('Was Freunde sehen', ['sacc']) + FIELDS.map(([k, n, d]) => `<label class="check"><input type="checkbox" data-svis="${k}" ${m.vis[k] ? 'checked' : ''}><span><b>${n}</b><br><span class="small mute">${d}${except(k)}</span></span></label>`).join('') + (FIELDS.every(([k]) => m.vis[k]) ? '' : '<button class="btn" style="margin-top:14px" data-a="sall">Alles zeigen</button>') + '<p class="small mute" style="margin-top:14px">Dein Name ist immer sichtbar. Für einzelne Freunde kannst du es ändern, wenn du sie in der Rangliste antippst.</p>'); };
     const blockedSheet = () => { const l = acc.me.blocked; if (!l.length) return accSheet(); openSheet(head('Blockiert', ['sacc']) + l.map(f => `<div class="setrow"><span>${esc(f.name)}</span><button class="txt" data-a="sunblock" data-v="${esc(f.id)}">Aufheben</button></div>`).join('')); };
     // Jede Änderung liefert den neuen Stand zurück, danach werden fehlende Werte nachgeschickt.
     async function act(op, body, done) {
@@ -214,20 +284,26 @@
     document.addEventListener('submit', e => {
       const id = e.target.id; if (!/^s-/.test(id)) return; e.preventDefault();
       if (id === 's-form') submit();
-      if (id === 's-form2') { const n = val('s-friend').trim(); if (!n) return showErr('Trag den Namen ein.'); act('ask', { name: n }, () => { closeSheet(); toast(acc.me.friends.some(f => f.name.toLowerCase() === n.toLowerCase()) ? 'Ihr seid jetzt befreundet' : 'Anfrage geschickt'); }); }
+      if (id === 's-form2') { const n = val('s-friend').trim(); if (!n) return showErr('Trag den Namen ein.'); act('ask', { name: n, vis: picked() }, () => { closeSheet(); toast(acc.me.friends.some(f => f.name.toLowerCase() === n.toLowerCase()) ? 'Ihr seid jetzt befreundet' : 'Anfrage geschickt'); }); }
       if (id === 's-pwf') withBusy(async () => { const n = val('s-pw'); if (n.length < MIN) throw new Error('Das neue Passwort braucht mindestens ' + MIN + ' Zeichen.'); if (n.toLowerCase().includes(acc.name.toLowerCase())) throw new Error('Das Passwort darf deinen Namen nicht enthalten.'); const r = await api('password', { old: await derive(acc.name, val('s-old')), auth: await derive(acc.name, n) }); codeSheet(r.code); toast('Passwort geändert. Der alte Notfallcode gilt nicht mehr.'); });
       if (id === 's-del') withBusy(async () => { await api('delete', { auth: await derive(acc.name, val('s-pw')) }); out(); closeSheet(); render(); toast('Konto gelöscht. Dein Training am Handy bleibt.'); });
     });
     document.addEventListener('change', e => { const f = e.target.dataset && e.target.dataset.sfv; if (f && acc && acc.me) A.sfv(f + '|' + e.target.value); const k = e.target.dataset && e.target.dataset.svis; if (k && acc && acc.me) act('vis', { vis: { ...acc.me.vis, [k]: e.target.checked } }); });
 
+    document.addEventListener('change', e => { if (e.target.id === 'fc-in') faceLoad(e.target.files[0]); });
+    document.addEventListener('input', e => { if (!pic) return; if (e.target.id === 'fc-z') pic.z = +e.target.value; else if (e.target.id === 'fc-p') pic.p = +e.target.value; else return; faceDraw(); });
+
     const A = {
+      pperson: personSheet, pall: () => { allCards = true; render(); }, sface: () => faceSheet(), sfacesave: faceSave, sfacedel: () => withBusy(async () => { setMe(await api('avatar', { img: null })); render(); accSheet(); }),
       sphoto: v => { kind = v === 'food' ? 'food' : 'gym'; camSheet(); }, sshots: shareMenu, snotyet: () => toast('Das Gym-Foto geht, sobald du heute trainiert hast.'), pflip: () => { facing = facing === 'user' ? 'environment' : 'user'; camSheet(); }, psnap: snap, pview: picSheet,
       psend: () => withBusy(async () => { const s = shot; if (!s) return; const b = $('#sheet [data-a=psend]'); b.textContent = 'Lädt hoch …'; try { setMe(await api('photo', s)); } catch (e) { b.textContent = 'Hochladen'; throw e; } closeSheet(); if (s.kind === 'gym') c.photo(s.date, true); else render(); toast('Foto ist online'); }),
       pdel: v => withBusy(async () => { const [k, date] = v.split('|'); setMe(await api('photodel', { date, kind: k })); closeSheet(); if (k === 'gym') c.photo(date, false); else render(); toast('Foto gelöscht'); }),
       sform: formSheet, sload: refresh, sboard: v => { board = v; render(); }, sadd: addSheet, sacc: accSheet, sfriend: friendSheet,
       scopy: () => navigator.clipboard.writeText(code).then(() => toast('Code kopiert'), () => toast('Kopieren ging nicht. Schreib ihn bitte ab.')),
       sinvite: async () => { const text = 'Trainier mit mir in Gymmie: ' + location.origin + '/ Mein Name dort ist ' + acc.name + '.'; if (navigator.share) { try { await navigator.share({ text }); return; } catch (e) { if (e.name === 'AbortError') return; } } navigator.clipboard.writeText(text).then(() => toast('Einladung kopiert'), () => toast('Teilen ging nicht')); },
-      saccept: v => act('accept', { id: v }, () => toast('Ihr seid jetzt befreundet')), sdecline: v => act('remove', { id: v }), sunblock: v => act('remove', { id: v }, blockedSheet), sshare: shareSheet, sblocked: blockedSheet,
+      saccept: acceptSheet, saccept2: v => act('accept', { id: v, vis: picked() }, () => { closeSheet(); toast('Ihr seid jetzt befreundet'); }),
+      snone: () => { const l = [...document.querySelectorAll('[data-pick]')], on = l.some(i => i.checked); l.forEach(i => { i.checked = !on; }); $('[data-a=snone]').textContent = on ? 'Alles auswählen' : 'Alles abwählen'; },
+      sall: () => act('vis', { vis: Object.fromEntries(FIELDS.map(([k]) => [k, true])) }, shareSheet), sdecline: v => act('remove', { id: v }), sunblock: v => act('remove', { id: v }, blockedSheet), sshare: shareSheet, sblocked: blockedSheet,
       sremove: v => { const f = friend(v); if (f) openSheet(head(f.name + ' entfernen?') + `<p>Ihr seht euch dann nicht mehr in der Rangliste.</p>${err}<div class="btns" style="margin-top:16px"><button class="btn" data-a="close">Abbrechen</button><button class="btn bad" data-a="sremove2" data-v="${esc(v)}">Entfernen</button></div>`); },
       sremove2: v => act('remove', { id: v }, () => { closeSheet(); toast('Entfernt'); }),
       sblock: v => openSheet(head('Blockieren?') + `<p>Die Person sieht nichts mehr von dir und kann dir keine sichtbaren Anfragen schicken. Sie wird nicht benachrichtigt.</p>${err}<div class="btns" style="margin-top:16px"><button class="btn" data-a="close">Abbrechen</button><button class="btn bad" data-a="sblock2" data-v="${esc(v)}">Blockieren</button></div>`),
