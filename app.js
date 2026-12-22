@@ -273,7 +273,8 @@
   function setDay(date, fn, msg) {
     const was = L.full(L.okList(st, today()));
     const rec = st.days[date], keep = date !== today() && rec ? rec.ok[0] : null; fn(dayRec(date)); L.sync(st, date);
-    if (keep != null) st.days[date].ok[0] = keep; // Plan kann sich seit gestern geändert haben
+    if (ui.gd > 1) st.days[date].ok = rec ? rec.ok : [false, false, false]; // Ältere Tage: nur für die Übersicht, nicht für Serie und Punkte
+    else if (keep != null) st.days[date].ok[0] = keep; // Plan kann sich seit gestern geändert haben
     save(); render();
     if (!was && L.full(L.okList(st, today()))) party(); else if (msg) toast(msg);
   }
@@ -565,7 +566,7 @@
   const show = (t, k, list, more = '') => openSheet(head(t) + `<div class="menu">${list.map(([n, x]) => `<div class="mrow"><span class="grow">${esc(n)}</span><b>${esc(x)}</b></div>`).join('')}</div><button class="btn" style="margin-top:14px" data-a="pedit" data-v="${k}">${more ? 'Schlaf und Protein bearbeiten' : 'Bearbeiten'}</button>${more}`);
   const profView = v => { const p = st.profile, g = st.settings;
     if (v === 'body') return show('Körperdaten', v, [['Körpergewicht', nf(L.bwAt(st, today())) + ' kg'], ['Größe', p.height ? nf(p.height) + ' cm' : 'Keine Angabe'], ['Trainiert seit', AGE(p.trainingAge)], ...(p.reach ? [['Reichhöhe im Stand', nf(p.reach) + ' cm']] : [])]);
-    if (v === 'goals') return show('Tagesziele', v, [['Schlaf', nf(g.sleepGoal) + ' Stunden'], ['Protein', L.proteinGoal(st, today()) + ' g am Tag'], ['Kalorien', g.kcalGoal ? nf(g.kcalGoal) + ' kcal am Tag' : 'Kein Ziel']], '<button class="btn" style="margin-top:10px" data-a="kcal" data-v="profil">Kalorienziel einstellen</button>');
+    if (v === 'goals') return show('Tagesziele', v, [['Schlaf', nf(g.sleepGoal) + ' Stunden'], ['Protein', L.proteinGoal(st, today()) + ' g am Tag'], ['Kalorien', g.kcalGoal ? nf(g.kcalGoal) + ' kcal am Tag' : 'Kein Ziel'], ...(g.kcalGoal && g.aim ? [['Dein Ziel', L.AIMS[g.aim].n]] : [])], '<button class="btn" style="margin-top:10px" data-a="kcal" data-v="profil">Kalorienziel einstellen</button>');
     if (v === 'look') return show('Einstellungen', v, [['Sportarten', mine().map(spName).join(', ') || 'Keine'], ['Aussehen', LOOK[g.theme]], ['Ton nach der Pause', g.sound ? 'An' : 'Aus']]);
     profSheet(v); };
   const profSheet = v => { const S = {
@@ -672,7 +673,7 @@
     gsleep: () => { ui.gd = 0; sleepSheet(); }, gprot: () => { ui.gd = 0; protSheet(); }, gd: v => { ui.gd = +v; gs === 'sleep' ? sleepSheet() : protSheet(); },
     sleepsave: () => { const v = parse($('#g-sleep').value); if (!(v >= 0 && v <= 24)) { $('#g-err').textContent = 'Trag die Stunden als Zahl ein, zum Beispiel 7,5.'; $('#g-err').hidden = false; return; } closeSheet(); setDay(gdate(), r => r.sleep = v, 'Schlaf gespeichert'); },
     padd: v => { const d = gdate(); let done = false; setDay(d, r => { r.protein = Math.max(r1((r.food || []).reduce((a, f) => a + f.p, 0)), Math.min(1000, r1((r.protein || 0) + Number(v)))); }); done = sheet.querySelector('.party'); if (!done) protSheet(); },
-    pfull: () => { const d = gdate(); setDay(d, r => r.protein = Math.max(r.protein || 0, L.proteinGoal(st, d))); if (!sheet.querySelector('.party')) protSheet(); },
+    pfull: () => { const d = gdate(); setDay(d, r => r.protein = Math.max(r.protein || 0, L.proteinDay(st, d, today()).goal)); if (!sheet.querySelector('.party')) protSheet(); },
     ggsave: () => { const a = parse($('#g-s').value), b = parse($('#g-p').value); if (!(a >= 5 && a <= 12) || !(b >= .8 && b <= 3)) { $('#gg-err').textContent = 'Schlaf: 5 bis 12 Stunden. Protein: 0,8 bis 3 g pro kg.'; $('#gg-err').hidden = false; return; } st.settings.sleepGoal = a; st.settings.proteinPerKg = b; save(); closeSheet(); render(); toast('Ziele gespeichert'); },
     wday: v => wdaySheet(+v), swap: v => { closeSheet(); setDay(today(), r => { r.swap = v === '' ? null : +v; delete r.one; r.fin = false; }, v === '' ? 'Zurück zum Plan' : 'Training für heute getauscht'); },
     swaprest: () => { const i = st.plan.findIndex(L.isRest); if (i < 0) { closeSheet(); return toast('Dein Plan hat keinen Ruhetag. Leg zuerst einen fest.'); } A.swap(String(i)); },
@@ -765,7 +766,7 @@
   document.addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.matches('input') && !e.target.form) e.target.blur(); });
 
   if (TABS.freunde) { social = Social.create({ $, esc, nf, head, openSheet, closeSheet, toast, rankImg, today, dlong, weekCard, menu, row, fold, photo: (d, on) => setDay(d, r => { if (on) r.foto = true; else delete r.foto; }), state: () => st, render: () => render(), visible: () => ui.tab === 'freunde' && !sheet.open || !!social.news() }); Object.assign(A, social.actions); }
-  food = Food.create({ $, esc, nf, head, row, menu, fold, openSheet, closeSheet, toast, parse, r1, sheet, dayToggle, gdate, setDay, protSheet, basics: D.FOODS, uid: L.uid, save, state: () => st, energy: L.energy, KCAL: L.KCAL, days: () => st.plan ? st.plan.filter(d => d.items.length || d.vb).length : 0, profile: () => { render(); profView('goals'); }, goal: d => L.proteinGoal(st, d), kg: d => L.bwAt(st, d) });
+  food = Food.create({ $, esc, nf, head, row, menu, fold, openSheet, closeSheet, toast, parse, r1, sheet, dayToggle, gdate, setDay, protSheet, basics: D.FOODS, uid: L.uid, save, state: () => st, energy: L.energy, KCAL: L.KCAL, days: () => st.plan ? st.plan.filter(d => d.items.length || d.vb).length : 0, profile: () => { render(); profView('goals'); }, goal: d => L.proteinDay(st, d, today()).goal, today, ago: () => ui.gd, go: d => { ui.gd = L.diffDays(d, today()); protSheet(); }, sync: () => { L.sync(st, today()); save(); render(); }, L, kg: d => L.bwAt(st, d) });
   Object.assign(A, food.actions);
   theme(); render();
   if (broken) toast('Dieser Browser erlaubt kein Speichern. Öffne Gymmie nicht im privaten Modus.');
