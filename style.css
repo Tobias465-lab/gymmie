@@ -155,3 +155,4 @@ details.meter>summary{display:block;min-height:0;font-weight:400;color:inherit}d
 .tick{width:20px;text-align:center;font-weight:700;color:var(--mute)}[aria-pressed=true]>.tick{color:var(--good)}
 .stick{position:sticky;bottom:calc(-24px - env(safe-area-inset-bottom));margin:16px -16px calc(-24px - env(safe-area-inset-bottom));padding:10px 16px calc(24px + env(safe-area-inset-bottom));background:var(--bg)}
 .btns>.btn.pri{margin:0}
+.ren{min-height:44px;text-align:left}
