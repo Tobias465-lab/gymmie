@@ -15,5 +15,6 @@ Quelle: https://www.blsdb.de
 Lizenz: https://creativecommons.org/licenses/by/4.0/
 Übernommen aus dem Auszug @thereforejs/foods 0.0.3. Geändert für Gymmie: Auswahl, Werte gerundet, Energie aus den Nährstoffen berechnet, österreichische Namen und übliche Portionen ergänzt, einzelne Speisen zusammengerechnet. Nicht vom Max Rubner-Institut herausgegeben.
 
-Produkte in der Suche und beim Barcode
+Marken (marken.js), Produkte in der Suche und beim Barcode
 Open Food Facts, https://world.openfoodfacts.org, Lizenz ODbL 1.0 (https://opendatacommons.org/licenses/odbl/1-0/)
+marken.js ist ein Auszug daraus (Stand 23.12.2026, Auswahl, gekürzte Namen, gerundete Werte) und steht ebenfalls unter der ODbL 1.0.

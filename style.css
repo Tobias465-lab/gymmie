@@ -214,3 +214,8 @@ dialog .big small{color:inherit}
 .mrow>b{max-width:62%;text-align:right}.mrow,.fold>summary{hyphens:auto}.timer b{white-space:nowrap}
 @media(max-width:350px){.timer{gap:6px;padding-left:10px}.timer b{font-size:28px}.timer span{font-size:12px}.timer button{padding:0 9px;font-size:14px}}
 .stats.two{align-items:stretch}
+.wk{position:relative;display:grid;grid-template-columns:repeat(7,1fr);height:130px;margin-top:14px;border-bottom:1px solid var(--line)}.wk button{display:flex;align-items:flex-end;justify-content:center;height:100%;min-height:0}.wk button i{width:58%;max-width:24px;border-radius:4px 4px 0 0;background:var(--chart)}.wk:has([aria-pressed=true]) button:not([aria-pressed=true]) i{opacity:.45}.wk .goal{position:absolute;left:0;right:0;border-top:2px dashed var(--mute);pointer-events:none}
+.wkn{display:grid;grid-template-columns:repeat(7,1fr);text-align:center;font-size:13px;color:var(--mute);margin-top:6px}.wkn b{display:block;color:var(--ink);font-weight:600}.wkn .now{color:var(--ink);font-weight:700}
+.share>div+div{margin-top:12px}.share p{display:flex;gap:10px;align-items:baseline}.share p b{flex:none}.share .grow{flex:1;min-width:0}
+.tx+.tx{margin-top:8px}.txh{display:flex;align-items:center;gap:8px}.txh .grow{flex:1;min-width:0}.txr{display:grid;grid-template-columns:1fr 104px;gap:8px;margin-top:4px}.txr select{width:100%;min-width:0;text-overflow:ellipsis}.txr label{display:flex;align-items:center;gap:6px}.txr input{min-width:0;width:100%}
+.chips.quad{display:grid;grid-template-columns:1fr 1fr}.again{text-align:left}.fits{margin:0 0 14px}.fits>p{margin:0 2px 8px}
