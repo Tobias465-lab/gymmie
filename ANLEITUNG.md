@@ -2,7 +2,7 @@
 
 Gymmie läuft unter https://gymmie.t465-lab.workers.dev/ (Cloudflare). Jede Änderung im Repository geht dort automatisch online. Die Schritte unten mit GitHub Pages beschreiben den ersten Weg und werden dafür nicht mehr gebraucht.
 
-Gymmie braucht eine Internetadresse mit https, damit das Handy sie als App installieren kann. Mit GitHub Pages ist das kostenlos. Die Dateien der App sind dann öffentlich sichtbar. Deine Trainingsdaten nicht: Die bleiben auf dem Handy.
+Gymmie braucht eine Internetadresse mit https, damit das Handy sie als App installieren kann. Mit GitHub Pages ist das kostenlos. Die Dateien der App sind dann öffentlich sichtbar. Deine Trainingsdaten nicht: Die liegen auf dem Handy und nur dann auch am Server, wenn du die Sicherung im Konto einschaltest oder Werte für Freunde freigibst.
 
 ## 1. Online stellen (einmalig, am Computer)
 
@@ -31,11 +31,20 @@ Gymmie braucht eine Internetadresse mit https, damit das Handy sie als App insta
 
 ## 3. Andere mitmachen lassen
 
-Schick einfach die Adresse weiter. Jede Person installiert die App genauso und legt ihr eigenes Profil an. Niemand sieht die Daten der anderen.
+Schick einfach die Adresse weiter. Jede Person installiert die App genauso und legt ihr eigenes Profil an. Andere sehen nur, was jemand für Freunde freigibt.
 
 ## 4. Sicherung
 
-Profil, **Daten sichern**, dann **Sicherung speichern** legt alles in einer Datei ab. **Sicherung laden** holt sie wieder, auch auf einem neuen Handy. Mach das etwa einmal im Monat: Wer die App oder die Browserdaten löscht, löscht auch das Training.
+**Automatisch im Konto:** Profil, **Daten sichern**, **Automatisch im Konto**, dann **Einschalten**. Dafür brauchst du ein Konto (unter Freunde). Gymmie sichert dann von selbst, sobald du etwas einträgst und Internet hast. Am neuen Handy: auf der ersten Seite **Sicherung aus dem Konto holen**, anmelden, **Zurückholen**.
+
+- Ohne Einschalten geht nichts davon an den Server.
+- Gesichert wird alles, was du einträgst: Plan, Übungen, Sätze, Notizen, Körperdaten, Schlaf und Essen. Freunde sehen das nicht.
+- Die Sicherung ist nicht extra verschlüsselt. Wer das Cloudflare-Konto von Gymmie verwaltet, könnte sie lesen.
+- **Ausschalten und löschen** entfernt sie vom Server, auch „Konto löschen“. In den Sicherungen von Cloudflare liegt sie noch bis zu 7 Tage.
+- Ohne Passwort und ohne Notfallcode kommt niemand mehr an die Sicherung, auch du nicht.
+- Sie ist für ein Handy gedacht. Sichert ein zweites Gerät ins selbe Konto, fragt Gymmie nach, statt etwas zu überschreiben.
+
+**Als Datei:** Profil, **Daten sichern**, dann **Sicherung speichern** legt alles in einer Datei ab. **Sicherung laden** holt sie wieder, auch auf einem neuen Handy. Mach das ohne Sicherung im Konto etwa einmal im Monat: Wer die App oder die Browserdaten löscht, löscht auch das Training.
 
 ## 5. App oder Grafiken ändern
 

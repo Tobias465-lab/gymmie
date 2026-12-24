@@ -12,6 +12,8 @@ const NAME = /^[\p{L}\p{N}_.-]{3,20}$/u, AUTH = /^[A-Za-z0-9_-]{43}$/, ID = /^[a
 const DAY = 86400000, SESSION = 180 * DAY, MAX_FRIENDS = 100;
 // Fotos: base64-JPEG, klein gerechnet von der App. 7 Tage sichtbar, danach löscht sie der stündliche Lauf.
 const KEEP = 7 * DAY, MAX_PHOTO = 300000, MAX_PHOTOS = 1500, MAX_AVATAR = 40000, MAX_PLAN = 24000, PLAN_KEEP = 30 * DAY, JPEG = /^\/9j\/[A-Za-z0-9+/]+={0,2}$/;
+// Sicherung des Trainings: eine je Konto, von der App gepackt (gzip, base64). D1 erlaubt 2 MB je Zeile und gratis 500 MB insgesamt, davon sind bis zu 450 MB für Fotos.
+const MAX_BACKUP = 1500000, MAX_BACKUPS = 40000000, B64 = /^[A-Za-z0-9+/]+={0,2}$/, SIG = /^[a-f0-9]{32}$/;
 
 class Fail extends Error { constructor(status, msg) { super(msg); this.status = status; } }
 const fail = (status, msg) => { throw new Fail(status, msg); };
@@ -31,6 +33,8 @@ const SCHEMA = [
   'CREATE TABLE IF NOT EXISTS avatars (owner TEXT PRIMARY KEY, at INTEGER NOT NULL, img TEXT NOT NULL)',
   // Geschickter Trainingsplan: nur Tage und Übungen, einer pro Absender und Empfänger, höchstens 30 Tage.
   'CREATE TABLE IF NOT EXISTS plans (owner TEXT NOT NULL, friend TEXT NOT NULL, created INTEGER NOT NULL, data TEXT NOT NULL, PRIMARY KEY (owner, friend))',
+  // Freiwillige Sicherung: nur für das eigene Konto abrufbar, nie für Freunde. at ist zugleich die Fassung.
+  'CREATE TABLE IF NOT EXISTS backups (owner TEXT PRIMARY KEY, at INTEGER NOT NULL, n INTEGER NOT NULL, sig TEXT NOT NULL, size INTEGER NOT NULL, data TEXT NOT NULL)',
   'CREATE TABLE IF NOT EXISTS hits (k TEXT PRIMARY KEY, n INTEGER NOT NULL, until INTEGER NOT NULL)'
 ];
 let ready = null;
@@ -218,19 +222,20 @@ const PLANS = "WITH pals AS (SELECT l.friend AS id FROM links l JOIN links r ON 
 async function me(db, u) {
   const vis = withFood({ photo: true, ...json(u.vis) });
   const shots = t => db.prepare(`SELECT owner, date, created FROM ${t} WHERE created > ?1 AND (owner = ?2 OR owner IN (SELECT owner FROM links WHERE friend = ?2 AND state = 'ok')) ORDER BY created DESC`).bind(Date.now() - KEEP, u.id);
-  const [mine, theirs, gym, food, faces, plans] = (await db.batch([
+  const [mine, theirs, gym, food, faces, plans, saved] = (await db.batch([
     db.prepare('SELECT l.friend AS id, l.state, l.vis, u.name FROM links l JOIN users u ON u.id = l.friend WHERE l.owner = ?').bind(u.id),
     db.prepare("SELECT l.owner AS id, l.state, l.vis, u.name, u.vis AS uvis, u.data, u.updated FROM links l JOIN users u ON u.id = l.owner WHERE l.friend = ? AND l.state != 'blocked'").bind(u.id),
     shots('photos'), shots('meals'),
     db.prepare("SELECT owner, at FROM avatars WHERE owner = ?1 OR owner IN (SELECT owner FROM links WHERE friend = ?1 AND state = 'ok')").bind(u.id),
-    db.prepare(PLANS + 'SELECT p.owner AS id, p.created AS at FROM plans p JOIN pals ON pals.id = p.owner WHERE p.friend = ?1 AND p.created > ?2 ORDER BY p.created DESC').bind(u.id, Date.now() - PLAN_KEEP)
+    db.prepare(PLANS + 'SELECT p.owner AS id, p.created AS at FROM plans p JOIN pals ON pals.id = p.owner WHERE p.friend = ?1 AND p.created > ?2 ORDER BY p.created DESC').bind(u.id, Date.now() - PLAN_KEEP),
+    db.prepare('SELECT at, n, sig FROM backups WHERE owner = ?').bind(u.id)
   ])).map(r => r.results);
   const by = Object.fromEntries(mine.map(m => [m.id, m]));
   const photos = (list, id) => list.filter(p => p.owner === id).map(p => ({ date: p.date, at: p.created }));
   const face = Object.fromEntries(faces.map(f => [f.owner, f.at]));
   const pick = l => l.map(({ id, name }) => ({ id, name }));
   return {
-    id: u.id, name: u.name, vis, face: face[u.id] || null, photos: photos(gym, u.id), meals: photos(food, u.id),
+    id: u.id, name: u.name, backup: saved[0] || null, vis, face: face[u.id] || null, photos: photos(gym, u.id), meals: photos(food, u.id),
     friends: theirs.filter(t => t.state === 'ok' && by[t.id] && by[t.id].state === 'ok').map(t => ({ id: t.id, name: t.name, face: face[t.id] || null, updated: t.updated, data: filter(json(t.data), json(t.uvis), json(t.vis)), vis: ownFood(json(by[t.id].vis)), photos: sees('gym', json(t.uvis), json(t.vis)) ? photos(gym, t.id) : [], meals: sees('food', json(t.uvis), json(t.vis)) ? photos(food, t.id) : [] })),
     plans, incoming: pick(theirs.filter(t => t.state === 'asked' && !(by[t.id] && by[t.id].state === 'blocked'))),
     outgoing: mine.filter(m => m.state === 'asked').map(m => ({ id: m.id, name: m.name, vis: ownFood(json(m.vis)) })), blocked: pick(mine.filter(m => m.state === 'blocked'))
@@ -421,6 +426,28 @@ const USER = {
     if (!out.some(l => l[0] !== '#')) fail(422, img ? 'Darauf erkennt die KI kein Essen. Probier ein anderes Foto oder schreib dazu, was es ist.' : 'Damit kann die KI nichts anfangen. Beschreib das Essen etwas genauer.');
     return { lines: out };
   },
+  /* Sicherung ablegen. base ist die Fassung, auf der das Gerät aufbaut, 0 bei der ersten. Passt sie nicht, hat ein anderes Gerät gesichert, und nichts wird überschrieben. */
+  async backup(db, u, b) {
+    if (typeof b.data !== 'string' || b.data.length > MAX_BACKUP) fail(413, 'Deine Daten sind für die Sicherung im Konto zu groß. Speichere sie als Datei.');
+    if (!B64.test(b.data) || typeof b.sig !== 'string' || !SIG.test(b.sig) || !Number.isInteger(b.n) || b.n < 0 || b.n > 1e6 || !Number.isSafeInteger(b.base) || b.base < 0) fail(400, 'Ungültige Anfrage.');
+    await limit(db, 'backup:' + u.id, 200, DAY);
+    const size = b.data.length, at = Math.max(Date.now(), b.base + 1);
+    if ((await db.prepare('SELECT COALESCE(SUM(size), 0) AS s FROM backups WHERE owner != ?').bind(u.id).first()).s + size > MAX_BACKUPS) fail(503, 'Am Server ist gerade kein Platz für Sicherungen. Speichere deine Daten als Datei.');
+    const r = b.base
+      ? await db.prepare('UPDATE backups SET at = ?, n = ?, sig = ?, size = ?, data = ? WHERE owner = ? AND at = ?').bind(at, b.n, b.sig, size, b.data, u.id, b.base).run()
+      : await db.prepare('INSERT INTO backups (at, n, sig, size, data, owner) VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT (owner) DO NOTHING').bind(at, b.n, b.sig, size, b.data, u.id).run();
+    if (r.meta.changes) return { at };
+    const now = await db.prepare('SELECT at, sig FROM backups WHERE owner = ?').bind(u.id).first();
+    if (!now) fail(410, 'Die Sicherung wurde gelöscht.');
+    // Derselbe Stand liegt schon da, nur die Antwort ist beim letzten Mal nicht angekommen.
+    if (now.sig === b.sig) return { at: now.at };
+    fail(409, 'Ein anderes Gerät hat inzwischen gesichert.');
+  },
+  async backupget(db, u) {
+    await limit(db, 'backupget:' + u.id, 60, DAY);
+    return (await db.prepare('SELECT at, n, sig, data FROM backups WHERE owner = ?').bind(u.id).first()) || fail(404, 'In deinem Konto liegt keine Sicherung.');
+  },
+  async backupdel(db, u) { await db.prepare('DELETE FROM backups WHERE owner = ?').bind(u.id).run(); return me(db, u); },
   async delete(db, u, b) {
     await limit(db, 'pw:' + u.id, 10, DAY / 24);
     if (!(await pass(u, readAuth(b.auth)))) fail(403, 'Das Passwort stimmt nicht.');
@@ -428,6 +455,7 @@ const USER = {
       db.prepare('DELETE FROM photos WHERE owner = ?').bind(u.id),
       db.prepare('DELETE FROM meals WHERE owner = ?').bind(u.id),
       db.prepare('DELETE FROM avatars WHERE owner = ?').bind(u.id),
+      db.prepare('DELETE FROM backups WHERE owner = ?').bind(u.id),
       db.prepare('DELETE FROM plans WHERE owner = ?1 OR friend = ?1').bind(u.id),
       db.prepare('DELETE FROM links WHERE owner = ?1 OR friend = ?1').bind(u.id),
       db.prepare('DELETE FROM sessions WHERE user = ?').bind(u.id),
@@ -448,7 +476,7 @@ export default {
       const op = url.pathname.slice(5), open = Object.hasOwn(OPEN, op);
       if (!open && !Object.hasOwn(USER, op)) fail(404, 'Das gibt es nicht.');
       if (req.method !== 'POST' || !/^application\/json\b/.test(req.headers.get('Content-Type') || '')) fail(405, 'Ungültige Anfrage.');
-      const raw = await req.text(); if (raw.length > (op === 'photo' ? MAX_PHOTO + 200 : op === 'meal' ? MAX_PHOTO + 2000 : op === 'avatar' ? MAX_AVATAR + 200 : op === 'plansend' ? MAX_PLAN * 2 : 10000)) fail(413, 'Zu viele Daten.');
+      const raw = await req.text(); if (raw.length > (op === 'photo' ? MAX_PHOTO + 200 : op === 'meal' ? MAX_PHOTO + 2000 : op === 'avatar' ? MAX_AVATAR + 200 : op === 'plansend' ? MAX_PLAN * 2 : op === 'backup' ? MAX_BACKUP + 500 : 10000)) fail(413, 'Zu viele Daten.');
       let b; try { b = JSON.parse(raw); } catch (e) { fail(400, 'Ungültige Anfrage.'); }
       if (!b || typeof b !== 'object' || Array.isArray(b)) fail(400, 'Ungültige Anfrage.');
       await init(env.DB);
