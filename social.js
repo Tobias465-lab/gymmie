@@ -48,7 +48,7 @@
       try { r = await fetch('/api/' + op, { method: 'POST', headers: { 'Content-Type': 'application/json', ...(open ? {} : { Authorization: 'Bearer ' + acc.token }) }, body: JSON.stringify(body || {}) }); j = await r.json(); }
       catch (e) { offline = true; throw new Error('Keine Verbindung. Dafür brauchst du Internet.'); }
       offline = false;
-      if (!r.ok) { if (r.status === 401 && !open) { out(); render(); } throw new Error((j && j.error) || 'Das hat nicht geklappt.'); }
+      if (!r.ok) { if (r.status === 401 && !open) { out(); render(); } throw Object.assign(new Error((j && j.error) || 'Das hat nicht geklappt.'), { status: r.status }); }
       return j;
     }
     const setMe = m => { if (!acc) return; acc.me = m; acc.at = Date.now(); store(); };
@@ -63,7 +63,7 @@
     }
     async function refresh() {
       if (!acc) return;
-      try { setMe(await api('me')); await push(); } catch (e) {}
+      try { setMe(await api('me')); c.synced(); await push(); } catch (e) {}
       if (c.visible()) render(); else c.nav();
     }
     const changed = () => { if (!acc) return; clearTimeout(timer); timer = setTimeout(() => push().catch(() => {}), 4000); };
@@ -83,7 +83,7 @@
         ${m === 'reset' ? field('s-code', 'Notfallcode', 'text', 'off') : ''}
         ${field('s-pw', m === 'in' ? 'Passwort' : 'Passwort, mindestens ' + MIN + ' Zeichen', 'password', m === 'in' ? 'current-password' : 'new-password')}
         ${err}<button class="btn pri" style="margin-top:16px" type="submit">${{ new: 'Konto anlegen', in: 'Anmelden', reset: 'Passwort ändern' }[m]}</button></form>
-        ${m === 'new' ? '<p class="small mute" style="margin-top:12px">Am Server liegen dein Name, ein Prüfwert deines Passworts und nur die Werte und Bilder, die du für Freunde freigibst. Unter 14 Jahren frag bitte deine Eltern.</p>' : ''}
+        ${m === 'new' ? '<p class="small mute" style="margin-top:12px">Am Server liegen dein Name, ein Prüfwert deines Passworts und nur die Werte und Bilder, die du für Freunde freigibst. Eine Sicherung deines Trainings kommt nur dazu, wenn du sie einschaltest. Unter 14 Jahren frag bitte deine Eltern.</p>' : ''}
         ${m === 'in' ? '<button class="txt" data-a="sform" data-v="reset">Passwort vergessen</button>' : ''}`);
     }
     async function submit() {
@@ -96,7 +96,7 @@
       try {
         const auth = await derive(name, pw), r = await api({ new: 'register', in: 'login', reset: 'reset' }[mode], { name, auth, code: val('s-code'), all: true }, true);
         acc = { token: r.token, name: r.name, me: null }; store(); setMe(await api('me')); push(true).catch(() => {});
-        render(); if (r.code) codeSheet(r.code); else { closeSheet(); toast('Angemeldet'); }
+        render(); if (r.code) codeSheet(r.code); else { closeSheet(); if (!c.signedIn()) toast('Angemeldet'); }
       } catch (e) { b.textContent = t; showErr(e.message); }
       busy = false;
     }
@@ -192,7 +192,7 @@
       openSheet(head('Foto teilen') + menu([row(did ? 'sphoto' : 'snotyet', 'gym', 'Gym-Foto', on(m.photos) ? 'online ✓' : did ? '' : 'nach dem Training'), row('sphoto', 'food', 'Essensfoto', on(m.meals) ? 'online ✓' : '')]) + '<p class="small mute" style="margin-top:12px">Pro Tag geht je ein Foto, ein neues ersetzt das alte. Für Essen gibt es keine Punkte.</p>'); };
     const photoBtn = () => { const r = state().days[today()]; return !acc ? '' : r && r.foto ? '<button class="btn" data-a="tab" data-v="freunde">Foto online ✓</button>' : '<button class="btn" data-a="sphoto" data-v="gym">Gym-Foto</button>'; };
     function vFreunde() {
-      if (!acc) return `<div class="head"><h1>Freunde</h1></div><section class="hero"><h1 style="margin:0">Vergleich dich mit Freunden</h1><p class="why">Rangliste und Fotos mit deinen Freunden. Du bestimmst, wer was von dir sieht.</p><button class="btn pri" data-a="sform" data-v="new">Konto anlegen</button><button class="btn" style="margin-top:10px" data-a="sform" data-v="in">Anmelden</button></section><p class="small mute" style="margin-top:14px">Das Konto ist freiwillig. Ohne Konto bleibt alles wie bisher nur auf diesem Gerät.</p>`;
+      if (!acc) return `<div class="head"><h1>Freunde</h1></div><section class="hero"><h1 style="margin:0">Vergleich dich mit Freunden</h1><p class="why">Rangliste und Fotos mit deinen Freunden. Du bestimmst, wer was von dir sieht.</p><button class="btn pri" data-a="sform" data-v="new">Konto anlegen</button><button class="btn" style="margin-top:10px" data-a="sform" data-v="in">Anmelden</button></section><p class="small mute" style="margin-top:14px">Mit Konto kannst du auch dein Training sichern lassen. Das Konto ist freiwillig. Ohne Konto bleibt alles wie bisher nur auf diesem Gerät.</p>`;
       const m = acc.me; if (!m) return `<div class="head"><h1>Freunde</h1></div><p class="mute">Freunde werden geladen. Dafür brauchst du Internet.</p><button class="btn" style="margin-top:12px" data-a="sload">Neu laden</button>`;
       setTimeout(fillPics, 0);
       const all = [{ me: true, name: m.name, photos: m.photos, data: summary(state(), today()) }, ...m.friends];
@@ -269,7 +269,7 @@
     }
     function accSheet() {
       const m = acc.me; if (!m) return;
-      openSheet(head(m.name) + `<div class="center">${avatar(self(m), true)}</div>` + menu([row('sface', '', 'Profilbild', m.face ? 'Ändern' : 'Hinzufügen'), row('sshare', '', 'Was Freunde sehen', FIELDS.filter(([k]) => m.vis[k]).length + ' von ' + FIELDS.length), m.blocked.length && row('sblocked', '', 'Blockiert', m.blocked.length), row('spw', '', 'Passwort ändern')]) + '<div class="gap"></div>' + menu([row('sout', '', 'Abmelden'), row('sdel', '', 'Konto löschen', '', true)]) + '<p class="small mute" style="margin-top:12px">Das Konto sichert dein Training nicht. Dafür gibt es „Daten sichern“ im Profil.</p>');
+      openSheet(head(m.name) + `<div class="center">${avatar(self(m), true)}</div>` + menu([row('sface', '', 'Profilbild', m.face ? 'Ändern' : 'Hinzufügen'), row('sshare', '', 'Was Freunde sehen', FIELDS.filter(([k]) => m.vis[k]).length + ' von ' + FIELDS.length), row('bk', '', 'Training sichern', c.backupState()), m.blocked.length && row('sblocked', '', 'Blockiert', m.blocked.length), row('spw', '', 'Passwort ändern')]) + '<div class="gap"></div>' + menu([row('sout', '', 'Abmelden'), row('sdel', '', 'Konto löschen', '', true)]));
       fillFaces();
     }
 
@@ -358,12 +358,12 @@
       sblock2: v => act('block', { id: v }, () => { closeSheet(); toast('Blockiert'); }),
       sfv: v => { const [id, k, x] = v.split('|'); if (friend(id)) saveVis(id, k, x === 'null' ? null : x === 'true'); },
       spw: () => pwForm('Passwort ändern', 's-pwf', field('s-old', 'Bisheriges Passwort', 'password', 'current-password') + field('s-pw', 'Neues Passwort, mindestens ' + MIN + ' Zeichen', 'password', 'new-password'), 'Passwort ändern'),
-      sdel: () => pwForm('Konto löschen?', 's-del', field('s-pw', 'Passwort zur Bestätigung', 'password', 'current-password'), 'Konto endgültig löschen', 'Name, Freunde, Fotos und alle freigegebenen Werte werden am Server gelöscht. Das geht nicht rückgängig. Dein Training auf diesem Gerät bleibt.'),
-      sout: async () => { try { await api('logout'); } catch (e) {} out(); closeSheet(); render(); toast('Abgemeldet'); }
+      sdel: () => pwForm('Konto löschen?', 's-del', field('s-pw', 'Passwort zur Bestätigung', 'password', 'current-password'), 'Konto endgültig löschen', 'Name, Freunde, Fotos, alle freigegebenen Werte und die Sicherung deines Trainings werden am Server gelöscht. Das geht nicht rückgängig. Dein Training auf diesem Gerät bleibt.'),
+      sout: async () => { await c.leaving(); try { await api('logout'); } catch (e) {} out(); closeSheet(); render(); toast('Abgemeldet'); }
     };
     if (acc && !acc.token) out();
     setTimeout(refresh, 300);
-    return { friends: () => acc && acc.me ? acc.me.friends : [], shares: k => !!(acc && acc.me && seen(k)), view: vFreunde, photoBtn, actions: A, changed, refresh, forget: () => { if (acc) api('logout').catch(() => {}); acc = null; }, news: () => acc && acc.me ? acc.me.incoming.length + got(acc.me).length : 0, api, canSend: () => !!(acc && acc.me && acc.me.friends.length && hasPlan()), on: () => !!acc };
+    return { friends: () => acc && acc.me ? acc.me.friends : [], shares: k => !!(acc && acc.me && seen(k)), view: vFreunde, photoBtn, actions: A, changed, refresh, forget: () => { if (acc) api('logout').catch(() => {}); acc = null; }, news: () => acc && acc.me ? acc.me.incoming.length + got(acc.me).length : 0, api, canSend: () => !!(acc && acc.me && acc.me.friends.length && hasPlan()), on: () => !!acc, me: () => acc && acc.me, setMe };
   }
   window.Social = { create, summary, derive, FIELDS };
 })();

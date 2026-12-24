@@ -13,7 +13,7 @@
   const Q = ['Müde', 'Mittel', 'Explosiv'];
 
   /* ---------- Speicher ---------- */
-  let st, koerper = null, social = null, rueck = null, broken = false;
+  let st, koerper = null, social = null, cloud = null, rueck = null, broken = false;
   const load = () => {
     let raw = null;
     try { raw = localStorage.getItem(KEY); } catch (e) { broken = true; }
@@ -24,7 +24,7 @@
   const save = () => {
     L.settle(st, today());
     if (st.profile.weights.length) L.sync(st, today());
-    try { localStorage.setItem(KEY, JSON.stringify(st)); if (social) social.changed(); return true; }
+    try { localStorage.setItem(KEY, JSON.stringify(st)); if (social) social.changed(); if (cloud) cloud.changed(); return true; }
     catch (e) { toast('Speichern nicht möglich. Sichere deine Daten unter Profil.'); return false; }
   };
   st = load();
@@ -126,7 +126,7 @@
     const strip = `<div class="week">${[0, 1, 2, 3, 4, 5, 6].map(i => { const x = L.addDays(a, i), rec = st.days[x], ok = x === t ? S.todayDone : L.full(rec && rec.ok), p = L.dayPlan(st, x); const state = ok ? 'full' : S.used[x] ? 'joker' : ''; const lab = !p ? '' : L.isRest(p) ? 'Ruhe' : dayName(p);
       return `<button data-a="wday" data-v="${i}" class="${state} ${x === t ? 'now' : ''}" aria-label="${L.DAYS[i]}: ${esc(lab || 'kein Plan')}${ok ? ', alle Ziele geschafft' : S.used[x] ? ', Joker eingesetzt' : ''}"><span>${L.DAYS[i].slice(0, 2)}</span><i>${ok ? '✓' : S.used[x] ? 'J' : L.pdate(x).getDate()}</i></button>`; }).join('')}</div>`;
     const tr = g.train, rings = `<div class="goals">${ring(tr.ok ? 1 : tr.of ? tr.n / tr.of : 0, tr.ok, ICON.dumb, 'Training', tr.rest ? 'Ruhetag' : tr.ok ? 'Geschafft' : tr.of ? tr.n + '/' + tr.of + (tr.emom ? ' Minuten' : tr.of === 1 ? ' Übung' : ' Übungen') : 'Offen', 'gtrain')}${ring((g.sleep.v || 0) / g.sleep.goal, g.sleep.ok, ICON.moon, 'Schlaf', g.sleep.v == null ? 'Eintragen' : nf(g.sleep.v) + ' von ' + nf(g.sleep.goal) + ' h', 'gsleep')}${ring((g.protein.v || 0) / g.protein.goal, g.protein.ok, ICON.food, 'Protein', (g.protein.v == null ? 0 : nf(g.protein.v)) + ' von ' + g.protein.goal + ' g', 'gprot')}</div>`;
-    return top + moveHint() + strip + rings + todayCard(d, tr, t) + backupHint();
+    return top + moveHint() + strip + rings + todayCard(d, tr, t) + (cloud && cloud.card() || backupHint());
   }
   function todayCard(d, tr, t) {
     const other = '<button class="btn" data-a="free">Anderes Training</button>', on = st.sets.some(s => s.date === t && !s.old) || L.trained(st, t);
@@ -148,7 +148,7 @@
   }
   const backupHint = () => {
     const days = new Set(st.sets.map(s => s.date)).size, l = st.settings.lastExport;
-    return days >= 5 && (!l || L.diffDays(l, today()) > 30) ? '<div style="margin-top:20px">' + menu([row('export', '', 'Sicherung speichern', l ? 'über 30 Tage alt' : 'noch keine')]) + '</div>' : '';
+    return days >= 5 && !(cloud && cloud.fresh()) && (!l || L.diffDays(l, today()) > 30) ? '<div style="margin-top:20px">' + menu([row('export', '', 'Sicherung speichern', l ? 'über 30 Tage alt' : 'noch keine')]) + '</div>' : '';
   };
   function vWork() {
     const t = today(), its = items(), must = its.filter(i => !i.opt), planned = its.findIndex(i => i.ex.id === ui.sel), e = exFor(ui.sel), p = L.plan(st, e, t);
@@ -623,7 +623,7 @@
   const LOOK = { dark: 'Dunkel', light: 'Hell', auto: 'Wie am Handy' };
   const vProfil = () => { const p = st.profile, g = st.settings; return `<div class="head"><h1>Profil</h1></div>${menu([
       row('psub', 'body', 'Körperdaten', nf(L.bwAt(st, today())) + ' kg'), row('psub', 'goals', 'Tagesziele', nf(g.sleepGoal) + ' h, ' + L.proteinGoal(st, today()) + ' g' + (g.kcalGoal ? ', ' + nf(g.kcalGoal) + ' kcal' : ''))])}<div class="gap"></div>${menu([
-      TABS.freunde && row('notes', '', 'Notizen übernehmen', 'mit KI'), row('psub', 'data', 'Daten sichern', g.lastExport ? dlong(g.lastExport) : 'Noch keine Sicherung'), row('psub', 'look', 'Einstellungen')])}<div class="gap"></div>${menu([
+      TABS.freunde && row('notes', '', 'Notizen übernehmen', 'mit KI'), row('psub', 'data', 'Daten sichern', cloud && cloud.fresh() ? 'Im Konto' : g.lastExport ? dlong(g.lastExport) : 'Noch keine Sicherung'), row('psub', 'look', 'Einstellungen')])}<div class="gap"></div>${menu([
       row('tab', 'wissen', 'Wissen und Quellen'), row('psub', 'install', 'App installieren')])}`; };
   const AGE = a => a == null ? 'Keine Angabe' : a < 1 ? 'Unter 1 Jahr' : a < 2 ? '1 bis 2 Jahre' : 'Über 2 Jahre';
   const sportPick = on => `<div class="chips" id="sp-list">${Object.keys(SPORTS).map(k => `<label><input type="checkbox" name="sp" value="${k}" ${on.includes(k) ? 'checked' : ''}>${spName(k)}</label>`).join('')}</div>`;
@@ -639,14 +639,14 @@
     body: () => head('Körperdaten', ['psub', 'body']) + profFields(st.profile) + `${st.profile.reach || L.sportsOf(st).some(k => L.SPORTS[k].jump) ? `<label class="f"><span>Reichhöhe im Stand in cm (optional)</span><input id="p-reach" inputmode="numeric" value="${st.profile.reach ? nf(st.profile.reach) : ''}"></label>` : ''}
       <p class="err" id="p-err" role="alert" hidden></p><button class="btn pri" style="margin-top:16px" data-a="psave">Speichern</button><p class="small mute" style="margin-top:12px">Das Körpergewicht zählt bei Klimmzügen und Dips zur Last. Alte Sätze bleiben unverändert.</p>`,
     goals: () => head('Tagesziele', ['psub', 'goals']) + `<div class="two"><label class="f"><span>Schlaf in Stunden</span><input id="g-s" inputmode="decimal" value="${nf(st.settings.sleepGoal)}"></label><label class="f"><span>Protein in g pro kg</span><input id="g-p" inputmode="decimal" value="${nf(st.settings.proteinPerKg)}"></label></div><p class="err" id="gg-err" role="alert" hidden></p><button class="btn pri" style="margin-top:16px" data-a="ggsave">Speichern</button><p class="small mute" style="margin-top:12px">Das sind für dich ${L.proteinGoal(st, today())} g Protein am Tag. Für Jugendliche werden 8–10 Stunden Schlaf empfohlen, für Erwachsene mind. 7.</p>`,
-    data: () => head('Daten sichern') + `<p>${social && social.on() ? 'Dein Training liegt auf diesem Gerät. Für Freunde freigegebene Werte liegen auch am Server.' : 'Alles liegt nur auf diesem Gerät.'} ${st.settings.lastExport ? 'Letzte Sicherung: ' + dlong(st.settings.lastExport) + '.' : 'Du hast noch keine Sicherung.'}</p><button class="btn pri" style="margin:16px 0" data-a="export">Sicherung speichern</button>${menu([row('import', '', 'Sicherung laden'), hasUndo() && row('undo', '', 'Letztes Laden rückgängig machen'), row('wipe', '', 'Alle Daten löschen', '', true)])}`,
+    data: () => head('Daten sichern') + `<p>${cloud && cloud.fresh() ? 'Dein Training liegt auf diesem Gerät und als Sicherung in deinem Konto.' : social && social.on() ? 'Dein Training liegt auf diesem Gerät. Für Freunde freigegebene Werte liegen auch am Server.' : 'Alles liegt nur auf diesem Gerät.'}</p>${cloud ? '<div class="gap"></div>' + menu([row('bk', '', 'Automatisch im Konto', cloud.label())]) : ''}<h3 style="margin-top:20px">Als Datei</h3><p class="mute">${st.settings.lastExport ? 'Zuletzt gespeichert: ' + dlong(st.settings.lastExport) + '.' : 'Noch keine Datei gespeichert.'}</p><button class="btn ${cloud && cloud.fresh() ? '' : 'pri'}" style="margin:12px 0 16px" data-a="export">Sicherung speichern</button>${menu([row('import', '', 'Sicherung laden'), hasUndo() && row('undo', '', 'Letztes Laden rückgängig machen'), row('wipe', '', 'Alle Daten löschen', '', true)])}`,
     look: () => head('Einstellungen', ['psub', 'look']) + `<span class="lab">Sportarten neben dem Gym</span>${sportPick(mine())}<p class="small mute" style="margin-top:8px">Du bekommst dafür Vorlagen als Tipp. In deinen Plan kommt nichts von selbst.</p>
       <label class="f"><span>Aussehen</span><select id="o-theme">${Object.entries(LOOK).map(([v, n]) => `<option value="${v}" ${st.settings.theme === v ? 'selected' : ''}>${n}</option>`).join('')}</select></label><label class="check" style="margin-top:14px"><input type="checkbox" id="o-sound" ${st.settings.sound ? 'checked' : ''}>Ton am Ende der Pause</label><p class="small mute">Die Pausenuhr meldet sich nur, solange Gymmie offen ist.</p><button class="btn pri" style="margin-top:16px" data-a="osave">Speichern</button>`,
     install: () => head('App installieren') + `<div class="stack"><p><b>iPhone:</b> Seite in Safari öffnen, auf Teilen tippen, dann „Zum Home-Bildschirm“ und „Hinzufügen“. Je nach iOS-Version steht der Punkt unter „Mehr anzeigen“.</p><p><b>Android:</b> Seite in Chrome öffnen, Menü mit den drei Punkten, dann „Zum Startbildschirm hinzufügen“ oder „Installieren“.</p><p class="small mute">Am besten zuerst installieren und dann eintragen. Am iPhone können die Daten im Browser und in der installierten App getrennt sein. Dann sichern und in der App laden.</p></div>` }; openSheet(S[v]()); };
   const hasUndo = () => { try { return !!localStorage.getItem(UNDO); } catch (e) { return false; } };
-  const vStart = () => moveHint() + `<div style="text-align:center;padding:14px 0"><img src="icon-192.png" alt="" width="96" height="96" style="border-radius:24px"><h1 style="margin-top:14px">Willkommen bei Gymmie</h1><p class="mute" style="margin-top:6px">Sag kurz, wer trainiert. Alles bleibt auf diesem Gerät.</p></div>
+  const vStart = () => moveHint() + `<div style="text-align:center;padding:14px 0"><img src="icon-192.png" alt="" width="96" height="96" style="border-radius:24px"><h1 style="margin-top:14px">Willkommen bei Gymmie</h1><p class="mute" style="margin-top:6px">Sag kurz, wer trainiert. Alles bleibt auf diesem Gerät, solange du nichts anderes einschaltest.</p></div>
     <div class="card">${profFields(st.profile)}<div class="ask"><span class="lab">Machst du neben dem Gym noch Sport?</span><div class="chips eq"><label><input type="radio" name="spq" value="0">Nein</label><label><input type="radio" name="spq" value="1" id="sp-yes" ${mine().length ? 'checked' : ''}>Ja</label></div>${sportPick(mine())}<p class="small mute sp-hint" style="margin-top:8px">Dafür bekommst du Vorlagen als Tipp. Dein Plan bleibt leer, bis du ihn selbst füllst.</p></div><p class="err" id="p-err" role="alert" hidden></p><button class="btn pri" style="margin-top:14px" data-a="start">Los geht’s</button></div>
-    <button class="btn" style="margin-top:12px" data-a="import">Sicherung laden</button><p class="small mute" style="margin-top:14px">Bei Schmerzen, Vorerkrankungen oder nach längerer Pause sprich vor dem Training mit einer Ärztin oder einem Arzt.</p>`;
+    <button class="btn" style="margin-top:12px" data-a="import">Sicherung laden</button>${cloud ? cloud.start() : ''}<p class="small mute" style="margin-top:14px">Bei Schmerzen, Vorerkrankungen oder nach längerer Pause sprich vor dem Training mit einer Ärztin oder einem Arzt.</p>`;
 
   /* ---------- Export und Import ---------- */
   async function doExport() {
@@ -670,11 +670,14 @@
     i.onchange = async () => {
       const f = i.files[0]; i.remove(); if (!f) return;
       try { inc = L.clean(JSON.parse(await f.text())); } catch (e) { return openSheet(head('Import nicht möglich') + `<p>${esc(e instanceof SyntaxError ? 'Die Datei ist keine gültige Gymmie-Sicherung.' : e.message)}</p><p class="mute" style="margin-top:8px">Deine Daten sind unverändert.</p>`); }
-      const s = inc.state, any = st.sets.length || st.exercises.length;
-      if (!any) return applyImport('replace');
-      openSheet(head('Sicherung laden') + `<p>Die Datei enthält ${s.exercises.length} ${s.exercises.length === 1 ? 'Übung' : 'Übungen'} und ${s.sets.length} ${s.sets.length === 1 ? 'Satz' : 'Sätze'}.${inc.dropped ? inc.dropped === 1 ? ' 1 fehlerhafter Eintrag wird ausgelassen.' : ' ' + inc.dropped + ' fehlerhafte Einträge werden ausgelassen.' : ''}</p><button class="btn pri" style="margin-top:14px" data-a="imp" data-v="merge">Zusammenführen</button><p class="small mute" style="margin-top:6px">Behält deine Daten und ergänzt, was fehlt.</p><button class="btn" style="margin-top:14px" data-a="imp" data-v="replace">Alles ersetzen</button><p class="small mute" style="margin-top:6px">Du kannst das danach im Profil einmal rückgängig machen.</p>`);
+      askImport('Die Datei');
     };
     i.click();
+  }
+  function askImport(what) {
+    const s = inc.state, any = st.sets.length || st.exercises.length;
+    if (!any) return applyImport('replace');
+    openSheet(head('Sicherung laden') + `<p>${what} enthält ${s.exercises.length} ${s.exercises.length === 1 ? 'Übung' : 'Übungen'} und ${s.sets.length} ${s.sets.length === 1 ? 'Satz' : 'Sätze'}.${inc.dropped ? inc.dropped === 1 ? ' 1 fehlerhafter Eintrag wird ausgelassen.' : ' ' + inc.dropped + ' fehlerhafte Einträge werden ausgelassen.' : ''}</p><button class="btn pri" style="margin-top:14px" data-a="imp" data-v="merge">Zusammenführen</button><p class="small mute" style="margin-top:6px">Behält deine Daten und ergänzt, was fehlt.</p><button class="btn" style="margin-top:14px" data-a="imp" data-v="replace">Alles ersetzen</button><p class="small mute" style="margin-top:6px">Du kannst das danach im Profil einmal rückgängig machen.</p>`);
   }
   function applyImport(mode) {
     const kg = st.profile.weights;
@@ -683,6 +686,7 @@
     if (!st.profile.weights.length) st.profile.weights = kg;
     st.settings.rankSeen = L.rankOf(L.points(st).total).i;
     if (!save()) { st = old; return; }
+    if (inc.done) inc.done();
     ui.work = false; ui.sel = ui.form = null; closeSheet(); theme(); render(); toast(inc.dropped ? 'Geladen, ' + inc.dropped + (inc.dropped === 1 ? ' fehlerhafter Eintrag' : ' fehlerhafte Einträge') + ' ausgelassen' : 'Daten geladen');
   }
 
@@ -803,7 +807,7 @@
     export: doExport, import: doImport, imp: applyImport, move: moveSheet,
     movecopy: () => { const no = () => toast('Kopieren ging nicht. Tipp die Adresse bitte ab.'); try { navigator.clipboard.writeText(NEW_URL).then(() => toast('Adresse kopiert'), no); } catch (e) { no(); } },
     undo: () => { try { st = L.clean(JSON.parse(localStorage.getItem(UNDO))).state; localStorage.removeItem(UNDO); } catch (e) { return toast('Rückgängig war nicht möglich'); } theme(); commit('Import rückgängig gemacht'); },
-    wipe: () => confirmSheet('Alle Daten löschen?', 'Profil, Plan, Übungen und ' + st.sets.length + (st.sets.length === 1 ? ' Satz' : ' Sätze') + ' werden von diesem Gerät entfernt.' + (social && social.on() ? ' Du wirst abgemeldet. Dein Konto für Freunde bleibt bestehen, das löschst du unter Freunde.' : '') + ' Das geht nicht rückgängig, außer du hast eine Sicherung.', 'Alles löschen', 'wipe2'),
+    wipe: () => confirmSheet('Alle Daten löschen?', 'Profil, Plan, Übungen und ' + st.sets.length + (st.sets.length === 1 ? ' Satz' : ' Sätze') + ' werden von diesem Gerät entfernt.' + (social && social.on() ? ' Du wirst abgemeldet. Dein Konto und eine Sicherung darin bleiben bestehen, das löschst du unter Freunde.' : '') + ' Das geht nicht rückgängig, außer du hast eine Sicherung.', 'Alles löschen', 'wipe2'),
     wipe2: () => { if (social) social.forget(); try { Object.keys(localStorage).filter(k => k.startsWith(KEY)).forEach(k => localStorage.removeItem(k)); } catch (e) {} st = L.blank(); em = null; ui.tab = 'heute'; ui.work = false; ui.sel = ui.form = null; stopTimer(); closeSheet(); theme(); render(true); }
   };
   document.addEventListener('click', e => { const b = e.target.closest('[data-a]'); if (b && A[b.dataset.a]) A[b.dataset.a](b.dataset.v, b); });
@@ -841,6 +845,7 @@
   }
   document.addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.matches('input') && !e.target.form) e.target.blur(); });
 
+  const redraw = () => { readForm(); emRead(); render(); };
   koerper = Koerper.create({ $, esc, nf, head, row, menu, fold, openSheet, closeSheet, toast, rankImg, today, dlong, ex, save, state: () => st, render: () => render(), open: () => A.tab('koerper'), friends: () => social ? social.friends() : [], sharesMuscles: () => !!social && social.shares('muscles') });
   Object.assign(A, koerper.actions);
   rueck = Rueckblick.create({ $, esc, nf, head, openSheet, toast, today, setText, dayName, MUSCLES, RANKS, state: () => st });
@@ -849,7 +854,11 @@
     const old = JSON.stringify(st), n = L.takePlan(st, p, days, e => { const l = e.lib && LIB.find(x => x.lib === e.lib), b = l ? fromLib(l) : { id: L.uid(), step: 2.5, baseline: [], baselineDate: null, repMin: null, repMax: null, sets: null, rest: null, std: null, lib: null, note: '', archived: false }; if (l && l.goal !== e.goal) Object.assign(b, { repMin: null, repMax: null, sets: null }); return { ...b, name: e.name, goal: e.goal, muscles: e.muscles, secondary: e.secondary, bwPct: e.bwPct }; });
     ui.tab = 'plan'; ui.seg = 'woche'; ui.work = false; commit(); scrollTo(0, 0);
     toast('Plan übernommen' + (n ? ', ' + n + (n === 1 ? ' neue Übung' : ' neue Übungen') : ''), 'Rückgängig', () => { st = JSON.parse(old); commit('Alter Plan ist wieder da'); });
-  }, $, esc, nf, head, openSheet, closeSheet, toast, rankImg, today, dlong, weekCard, menu, row, fold, photo: (d, on) => setDay(d, r => { if (on) r.foto = true; else delete r.foto; }), state: () => st, nav: drawNav, render: () => { readForm(); emRead(); render(); }, visible: () => ui.tab === 'freunde' && !sheet.open }); Object.assign(A, social.actions); }
+  }, $, esc, nf, head, openSheet, closeSheet, toast, rankImg, today, dlong, weekCard, menu, row, fold, photo: (d, on) => setDay(d, r => { if (on) r.foto = true; else delete r.foto; }), state: () => st, nav: drawNav, render: redraw, synced: () => { if (!cloud) return; if (!ready() || (ui.tab === 'heute' && !ui.work && !sheet.open)) redraw(); cloud.synced(); }, signedIn: () => !!cloud && cloud.signedIn(), leaving: () => cloud ? cloud.leaving() : null, backupState: () => cloud ? cloud.label() : '', visible: () => ui.tab === 'freunde' && !sheet.open }); Object.assign(A, social.actions);
+    cloud = Sicherung.create({ $, esc, head, menu, row, openSheet, closeSheet, toast, state: () => st, api: social.api, on: social.on, me: social.me, setMe: social.setMe, confirm: confirmSheet, redraw: () => { if (!ui.work) redraw(); },
+      // Durch dieselbe Prüfung wie eine Sicherung aus einer Datei
+      restore: (raw, done) => { inc = L.clean(raw); inc.done = done; askImport('Die Sicherung'); } });
+    Object.assign(A, cloud.actions); }
   if (social) Object.assign(A, Notizen.create({ $, esc, head, openSheet, closeSheet, toast, sheet, fold, today, dlong, LIB, MUSCLES, addDays: L.addDays, state: () => st, api: social.api, on: social.on, account: () => A.tab('freunde'), apply: plan => {
     const old = JSON.stringify(st), t = Date.now(); let n = 0, skip = 0;
     for (const g of plan) {
