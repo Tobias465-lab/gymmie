@@ -441,7 +441,7 @@
     ['Schweinsschnitzel, paniert', 23, 219, 180, 'Stück', 'Schnitzel Wiener Art', 7.6, 10.6, 0.7, 0],
     ['Hühnerschnitzel, paniert', 21, 186, 160, 'Stück', 'Hendlschnitzel Backhendl Backhuhn', 6.6, 8.1, 0.6, 0],
     ['Putenschnitzel, paniert', 23, 204, 160, 'Stück', '', 7.1, 9.1, 0.6, 0],
-    ['Cordon bleu', 22, 215, 220, 'Stück', 'Schnitzel', 4.7, 11.9, 0.4, 0],
+    ['Cordon bleu', 22, 215, 220, 'Stück', 'Gefülltes Schnitzel', 4.7, 11.9, 0.4, 0],
     ['Grillhendl', 23, 230, 300, 'Portion', 'Brathendl Brathuhn halbes Hendl', 0, 15.4, 0.1, 0],
     ['Hühnerkeule, gebraten', 25, 307, 130, 'Stück', 'Hendlhaxerl', 0, 23, 0, 0],
     ['Schweinsbraten', 27, 264, 150, 'Portion', 'Schweinebraten', 0, 17.2, 0.1, 0],

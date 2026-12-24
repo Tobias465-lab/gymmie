@@ -115,7 +115,7 @@
   const items = () => L.dayItems(st, today());
 
   function vHeute() {
-    if (em || ui.work === 'emom') return vEmom();
+    emLost(); if (em || ui.work === 'emom') return vEmom();
     if (ui.work && ui.sel && ex(ui.sel)) return vWork();
     ui.work = false;
     const t = today(), g = L.goals(st, t), S = L.dayStreak(st, t), pts = L.points(st), rk = L.rankOf(pts.total), d = L.dayPlan(st, t), a = L.weekStart(t);
@@ -261,8 +261,10 @@
       <div class="btns"><button class="btn" data-a="empause">${em.paused ? 'Weiter' : 'Pause'}</button><button class="btn" data-a="emstop">Beenden</button></div>`;
   }
   let emLast = -1, emBeep = -1;
+  /* Fehlt eine Übung, etwa nach dem Laden einer Sicherung, kann das EMOM nicht weiterlaufen. */
+  const emLost = () => { if (setup && !setup.items.every(i => ex(i.id))) setup = null; if (!em || em.items.every(i => ex(i.id))) return; em = null; emLast = -1; ui.work = false; emSave(); };
   function emTick() {
-    if (!em) return;
+    emLost(); if (!em) return;
     const now = Date.now();
     if (!em.paused && now - em.seen > 90000) { em.paused = em.seen; emSave(); render(); toast('EMOM pausiert, weil Gymmie nicht offen war'); }
     if (!em.paused) em.seen = now;
@@ -724,7 +726,7 @@
     pfull: () => { const d = gdate(); setDay(d, r => r.protein = Math.max(r.protein || 0, L.proteinDay(st, d, today()).goal)); if (!sheet.querySelector('.party')) protSheet(); },
     ggsave: () => { const a = parse($('#g-s').value), b = parse($('#g-p').value); if (!(a >= 5 && a <= 12) || !(b >= .8 && b <= 3)) { $('#gg-err').textContent = 'Schlaf: 5 bis 12 Stunden. Protein: 0,8 bis 3 g pro kg.'; $('#gg-err').hidden = false; return; } st.settings.sleepGoal = a; st.settings.proteinPerKg = b; save(); closeSheet(); render(); toast('Ziele gespeichert'); },
     wday: v => wdaySheet(+v), swap: v => { closeSheet(); setDay(today(), r => { r.swap = v === '' ? null : +v; delete r.one; r.fin = false; }, v === '' ? 'Zurück zum Plan' : 'Training für heute getauscht'); },
-    swaprest: () => { const i = st.plan.findIndex(L.isRest); if (i < 0) { closeSheet(); return toast('Dein Plan hat keinen Ruhetag. Leg zuerst einen fest.'); } A.swap(String(i)); },
+    swaprest: () => { closeSheet(); setDay(today(), r => { r.one = L.restDay(); r.swap = null; r.fin = false; }, 'Heute ist Ruhetag'); },
     dedit: v => openDay(+v), dgoal: v => { dread(); de.goal = v || null; drawDay(); }, drest: () => { $('#d-name').value = ''; Object.assign(de, { name: '', items: [], opt: [], emom: null, goal: null, vb: false, sport: null, k: null }); const i = de.i, old = st.plan && JSON.stringify(st.plan[i]); A.dsave(); if (old) toast(L.DAYS[i] + ' ist jetzt Ruhetag', 'Rückgängig', () => { st.plan[i] = JSON.parse(old); commit('Alles wie vorher'); }); },
     dsport: v => { dread(); if (v) { if (de.sport !== v) de.k = null; de.vb = true; de.sport = v; } else { de.vb = false; if (!de.k) de.sport = null; } drawDay(); },
     dren: v => { dread(); de.ren = v; de.view = 'name'; drawDay(); },
@@ -769,7 +771,7 @@
       commit('Übung gespeichert'); },
     earch: () => { const e = ex(ed.id); e.archived = !e.archived; if (ui.sel === e.id) ui.sel = null; commit(e.archived ? 'Archiviert' : 'Wieder aktiv'); },
     edel: () => { const n = st.sets.filter(s => s.exId === ed.id).length; confirmSheet(ed.name + ' löschen?', n ? 'Dabei ' + (n === 1 ? 'geht auch 1 eingetragener Satz' : 'gehen auch ' + n + ' eingetragene Sätze') + ' verloren.' : 'Es sind noch keine Sätze eingetragen.', 'Löschen', 'edel2'); },
-    edel2: () => { const s = JSON.stringify(st); st.sets = st.sets.filter(x => x.exId !== ed.id); st.exercises = st.exercises.filter(x => x.id !== ed.id); ui.sel = null; commit(); toast('Übung gelöscht', 'Rückgängig', () => { st = JSON.parse(s); commit(); }); },
+    edel2: () => { if (em && em.items.some(i => i.id === ed.id)) A.emstop(); const s = JSON.stringify(st); st.sets = st.sets.filter(x => x.exId !== ed.id); st.exercises = st.exercises.filter(x => x.id !== ed.id); ui.sel = null; commit(); toast('Übung gelöscht', 'Rückgängig', () => { st = JSON.parse(s); commit(); }); },
     range: v => { ui.range = +v; render(); }, metric: v => { ui.metric = v; render(); },
     psave: () => { const e = readProfile(); if (e) { $('#p-err').textContent = e; $('#p-err').hidden = false; return; } save(); ui.form = null; closeSheet(); render(); toast('Profil gespeichert'); }, psub: profView, pedit: profSheet,
     osave: () => { const old = JSON.stringify(st), was = mine().join(), now = readSports(); L.setSports(st, now); st.settings.theme = $('#o-theme').value; st.settings.sound = $('#o-sound').checked; const gone = was !== mine().join() && JSON.stringify(JSON.parse(old).plan) !== JSON.stringify(st.plan); if (!save()) return; closeSheet(); theme(); ui.form = null; render();

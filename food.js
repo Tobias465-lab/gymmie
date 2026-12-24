@@ -51,7 +51,7 @@
   };
   /* ---------- Suche in den eingebauten Listen ----------
      Österreichische Wörter finden auch die deutschen Einträge der Nährwerttabelle, Mehrzahl und kleine Endungen stören nicht. */
-  const AT = [['palatschinke', 'pfannkuchen'], ['semmel', 'broetchen'], ['weckerl', 'broetchen'], ['topfen', 'quark'], ['erdaepfel', 'kartoffel'], ['paradeiser', 'tomate'], ['faschierte', 'hackfleisch'], ['marille', 'aprikose'], ['zwetschke', 'pflaume'], ['kren', 'meerrettich'], ['schlagobers', 'schlagsahne'], ['obers', 'sahne'], ['karfiol', 'blumenkohl'], ['fisole', 'gruene bohne'], ['melanzani', 'aubergine'], ['kukuruz', 'mais'], ['ribisel', 'johannisbeere'], ['vogerlsalat', 'feldsalat'], ['eierschwammerl', 'pfifferling'], ['schwammerl', 'pilz'], ['hendl', 'haehnchen'], ['huhn', 'haehnchen'], ['huehner', 'haehnchen'], ['nockerl', 'spaetzle'], ['rotkraut', 'rotkohl'], ['weisskraut', 'weisskohl'], ['eierspeise', 'ruehrei'], ['laibchen', 'frikadelle'], ['stelze', 'haxe'], ['blunzn', 'blutwurst'], ['ribiselmarmelade', 'konfituere'], ['marmelade', 'konfituere'], ['brokkoli', 'broccoli'], ['jogurt', 'joghurt'], ['kebap', 'kebab'], ['gspritzt', 'schorle'], ['gespritzt', 'schorle'], ['haxerl', 'keule'], ['germ', 'hefe'], ['biskotte', 'loeffelbiskuit'], ['schweins', 'schweine'], ['kipferl', 'hoernchen'], ['rote ruebe', 'rote bete']];
+  const AT = [['palatschinke', 'pfannkuchen'], ['semmel', 'broetchen'], ['weckerl', 'broetchen'], ['topfen', 'quark'], ['erdaepfel', 'kartoffel'], ['paradeiser', 'tomate'], ['faschierte', 'hackfleisch'], ['marille', 'aprikose'], ['zwetschke', 'pflaume'], ['kren', 'meerrettich'], ['schlagobers', 'schlagsahne'], ['obers', 'sahne'], ['karfiol', 'blumenkohl'], ['fisole', 'gruene bohne'], ['melanzani', 'aubergine'], ['kukuruz', 'mais'], ['ribisel', 'johannisbeere'], ['vogerlsalat', 'feldsalat'], ['eierschwammerl', 'pfifferling'], ['schwammerl', 'pilz'], ['hendl', 'haehnchen'], ['huhn', 'haehnchen'], ['huehner', 'haehnchen'], ['nockerl', 'spaetzle'], ['rotkraut', 'rotkohl'], ['weisskraut', 'weisskohl'], ['eierspeise', 'ruehrei'], ['laibchen', 'frikadelle'], ['stelze', 'haxe'], ['blunzn', 'blutwurst'], ['ribiselmarmelade', 'konfituere'], ['marmelade', 'konfituere'], ['brokkoli', 'broccoli'], ['jogurt', 'joghurt'], ['kebap', 'kebab'], ['gspritzt', 'schorle'], ['gespritzt', 'schorle'], ['haxerl', 'keule'], ['germ', 'hefe'], ['biskotte', 'loeffelbiskuit'], ['schweins', 'schweine'], ['kipferl', 'hoernchen'], ['rote ruebe', 'rote bete'], ['aepfel', 'apfel'], ['nuesse', 'nuss'], ['wuerste', 'wurst']];
   const forms = (w, loose) => { const l = [w]; if (/(en|eln|ern)$/.test(w) && w.length > 5) l.push(w.slice(0, -1)); for (const [a, b] of AT) for (const x of l.slice()) if (x.includes(a)) l.push(x.replace(a, b)); if (loose) for (const x of l.slice()) { const y = x.replace(/(en|er|e|n|s|l)$/, ''); if (y !== x && y.length > 4) l.push(y); } return l; };
   const entry = f => ({ name: f[0], brand: '', p: f[1], k: f[2], c: f[6], f: f[7], b: f[8], veg: !!f[9], al: f[5] || '', serv: f[3] || null, unit: f[4] || '', pack: null, basic: true });
   const table = text => text.split('\n').map(l => { const [name, p, k, c, f, b, v] = l.split('|'), n = x => x === '' ? null : +x; return { name, brand: '', p: n(p), k: n(k), c: n(c), f: n(f), b: n(b), veg: v === '1', serv: null, unit: '', pack: null, basic: true }; });
@@ -118,29 +118,36 @@
   const GRAM = { g: 1, gr: 1, gramm: 1, ml: 1, kg: 1000, l: 1000, liter: 1000, cl: 10, dl: 100, dag: 10, deka: 10 };
   const MEASURE = { el: 15, essloeffel: 15, tl: 5, teeloeffel: 5, glas: 250, glaeser: 250, tasse: 200, tassen: 200, haeferl: 250, schuessel: 300, schale: 200, teller: 350, handvoll: 30 };
   const COUNT = /^(x|mal|stueck|stk|riegel|becher|flasche|flaschen|flaeschchen|dose|dosen|scheibe|scheiben|portion|portionen|packung|packungen|kugel|kugeln|beutel|blatt|paar)$/;
+  // „1/2“, „1 1/2“ und „1½“ werden zu Kommazahlen
+  const fractions = t => t.replace(/(\d)\s*([½¼¾])/g, (m, a, b) => a + ' ' + { '½': '1/2', '¼': '1/4', '¾': '3/4' }[b]).replace(/(?:(\d+)\s+)?\b([1-3])\/([2-4])(?![\d/])/g, (m, a, b, c) => +b < +c ? String(Math.round((+(a || 0) + b / c) * 100) / 100) : m);
   const amount = part => {
-    let ws = part.trim().replace(/(\d),(\d)/g, '$1.$2').replace(/(\d)\s*[x×]\s+/gi, '$1 ').replace(/(\d)([a-zäöü]+)\b/gi, '$1 $2').split(/\s+/).filter(Boolean), n = null, g = null, many = null;
+    let ws = fractions(part).trim().replace(/(\d),(\d)/g, '$1.$2').replace(/(\d)\s*[x×]\s+/gi, '$1 ').replace(/(\d)([a-zäöü]+)\b/gi, '$1 $2').split(/\s+/).filter(Boolean), n = null, g = null, many = null, box = false;
     const val = w => /^\d+(\.\d+)?$/.test(w) ? +w : NUM[w === '½' || w === '¼' || w === '¾' ? w : norm(w)] || null;
     const take = i => { const v = val(ws[i]); if (v == null) return false; const u = ws[i + 1] ? norm(ws[i + 1]).replace(/\.$/, '') : ''; let len = 1;
-      if (GRAM[u]) { g = v * GRAM[u]; len = 2; } else if (MEASURE[u] && ws.length > 2) { many = [v, MEASURE[u]]; len = 2; } else if (COUNT.test(u) && ws.length > 2) { n = v; len = 2; } else n = v;
+      if (GRAM[u]) { g = v * GRAM[u]; len = 2; } else if (MEASURE[u] && ws.length > 2) { many = [v, MEASURE[u]]; len = 2; } else if (COUNT.test(u) && ws.length > 2) { n = v; len = 2; box = !/^(x|mal|stueck|stk)$/.test(u); } else n = v;
       ws.splice(i, len); return true; };
     if (ws.length > 1 && !take(0)) { if (ws.length > 2 && GRAM[norm(ws[ws.length - 1])]) take(ws.length - 2); else if (/^\d/.test(ws[ws.length - 1])) take(ws.length - 1); }
     // „ein halber Apfel“: zweite Zahl dahinter
     if (n === 1 && ws.length > 1 && val(ws[0]) != null && val(ws[0]) < 1) { n = val(ws[0]); ws.shift(); }
-    return { q: ws.join(' ').replace(/^(von|vom|mit)\s+/i, ''), n, g, many };
+    return { q: ws.join(' ').replace(/^(von|vom|mit)\s+/i, ''), n, g, many, box };
   };
-  const grams = (a, f) => { const g = a.g != null ? a.g : a.many && !(f.unit && a.many[1] >= 200 && f.serv) ? a.many[0] * a.many[1] : (a.many ? a.many[0] : a.n || 1) * (f.serv || 100); return Math.min(5000, Math.max(1, Math.round(g * 10) / 10)); };
+  // „10 Erdbeeren“ sind 10 Stück und nicht 10 Handvoll. Gramm pro Stück, Faustregeln.
+  const PIECE = [['erdbeer', 15], ['himbeer', 4], ['heidelbeer', 1.5], ['kirsche', 8], ['traube', 6], ['olive', 4], ['mandel', 1.2], ['walnuss', 4], ['walnuesse', 4], ['haselnuss', 1], ['haselnuesse', 1], ['cashew', 1.5], ['gummibaer', 2.5]];
+  const piece = (a, f) => { if (a.n == null || a.box || (f.unit && f.unit !== 'Handvoll' && f.unit !== 'Portion')) return null; const w = words(f.name)[0] || '', x = PIECE.find(([k]) => w.startsWith(k) || w.endsWith(k) || w.endsWith(k + 'n')); return x ? a.n * x[1] : null; };
+  const grams = (a, f) => { const g = a.g != null ? a.g : piece(a, f) != null ? piece(a, f) : a.many && !(f.unit && a.many[1] >= 200 && f.serv) ? a.many[0] * a.many[1] : (a.many ? a.many[0] : a.n || 1) * (f.serv || 100); return Math.min(5000, Math.max(1, Math.round(g * 10) / 10)); };
   /* Für Freitext zählt das ganze Wort: „Milch“ ist Vollmilch und nicht Milchreis. */
   const stem = w => w.length > 3 ? w.replace(/(en|er|e|n|s)$/, '') : w;
   const fit = (f, q) => { const n = norm(f.name).split(/[^a-z0-9-]+/).filter(Boolean), cut = n.findIndex(z => /^(mit|und|in|auf|aus|von)$/.test(z)), al = words((f.brand || '') + ' ' + (f.al || '')); let low = 9, sum = 0; const ws = words(q);
-    for (const w of ws) { let m = 0; for (const x of forms(w)) { const y = stem(x); m = Math.max(m, ws.length > 1 && n.some(z => stem(z) === y) || stem(n[0] || '') === y ? 4 : n.some((z, i) => stem(z) === y && (cut < 0 || i < cut)) ? 3.7 : al.some(z => stem(z) === y) ? (n.some(z => z !== x && z.startsWith(x)) ? 3 : 3.5) : x.length > 3 && n.some(z => stem(z).endsWith(y)) ? 3 : n.some(z => z.startsWith(x)) ? 1 : 0); } low = Math.min(low, m); sum += m; }
-    return { low, s: sum / (ws.length || 1) - n.length * .2 + (f.own ? .5 : f.code === '' ? -.8 : f.code ? -1.7 : 0), n: n.length - ws.length }; };
+    for (const w of ws) { let m = 0; for (const x of forms(w)) { const y = stem(x); m = Math.max(m, ws.length > 1 && n.some(z => stem(z) === y) || stem(n[0] || '') === y ? 4 : n.some((z, i) => stem(z) === y && (cut < 0 || i < cut)) ? 3.7 : f.al && stem(words(f.al)[0]) === y && !n.some(z => z !== x && z.startsWith(x)) ? 3.9 : al.some(z => stem(z) === y) ? (n.some(z => z !== x && z.startsWith(x)) ? 3 : 3.5) : x.length > 3 && n.some(z => stem(z).endsWith(y)) ? 3 : n.some(z => z.startsWith(x)) ? 1 : 0); } low = Math.min(low, m); sum += m; }
+    return { low, s: sum / (ws.length || 1) - n.length * .2 - (cut >= 0 && !f.al && !/(^| )(mit|und|in|auf|aus|von)( |$)/.test(ws.join(' ')) ? .5 : 0) - (/\b(pulver|getrocknet|konserve|instantpulver)\b/i.test(f.name) && !/pulver|getrocknet|konserve/i.test(q) ? .6 : 0) + (f.own ? .5 : f.code === '' ? -.8 : f.code ? -1.7 : 0), n: n.length - ws.length }; };
   const closest = (l, q) => l.map((f, i) => [fit(f, q).s - i * .01, f]).sort((a, b) => b[0] - a[0]).slice(0, 8).map(x => x[1]);
   /* find(q) liefert passende Lebensmittel, das beste zuerst. Mit „und“ und „mit“ wird nur getrennt, wenn es das Ganze nicht gibt. */
   const readMeal = (text, find) => {
     const out = [], full = (f, q) => { const x = fit(f, q.replace(/\s(und|mit|plus)\s/gi, ' ')); return x.low >= 3 && x.n <= 3; };
-    const add = (part, deep) => { const a = amount(part); if (words(a.q).join('').length < 2) return; const l = closest(find(a.q), a.q);
-      if (deep && /\s(und|mit|plus)\s/i.test(part) && !(l.length && full(l[0], a.q))) return part.split(/\s(?:und|mit|plus)\s/i).forEach(p => add(p, false));
+    const add = (part, deep) => { const a = amount(part); if (words(a.q).join('').length < 2) return; let c = find(a.q);
+      // Eigenes ohne bekannte Gramm passt nur zu ganzen Portionen, nicht zu „200 g“
+      if (a.g != null || a.many) { const k = c.filter(f => !f.own || f.own.g); if (k.length) c = k; }
+      const l = closest(c, a.q); if (deep && /\s(und|mit|plus)\s/i.test(part) && !(l.length && full(l[0], a.q))) return part.split(/\s(?:und|mit|plus)\s/i).forEach(p => add(p, false));
       out.push({ text: a.q, list: l.slice(0, 8), pick: 0, a, g: l.length ? grams(a, l[0]) : null }); };
     text.replace(/(\d),(\d)/g, '$1.$2').split(/[\n,;+]+/).forEach(p => add(' ' + p.trim() + ' ', true)); return out.slice(0, 20);
   };
@@ -389,7 +396,7 @@
       openSheet(head('Mehreres eintippen', ['fback']) + `<label class="f" style="margin-top:0"><span>Was hast du gegessen?</span><textarea id="ft-t" rows="4" maxlength="600" placeholder="2 Semmeln, 40 g Schinken, 1 Actimel und ein Apfel">${esc(draft)}</textarea></label><p class="small mute" style="margin-top:8px">Trenn mit Beistrich oder neuer Zeile. Ohne Menge nimmt Gymmie eine übliche Portion.</p><p class="err" id="ft-err" role="alert" hidden></p><button class="btn pri" style="margin-top:12px" data-a="ftread">Weiter</button>`);
     }
     async function textRead() {
-      const i = $('#ft-t'); if (!i) return; draft = i.value; const me = ++run; await loadBig(); if (me !== run) return;
+      const i = $('#ft-t'); if (!i) return; draft = i.value; const me = ++run; await loadBig(); if (me !== run || !sheet.open || !$('#ft-t')) return;
       parts = readMeal(draft, found); if (!parts.length) { $('#ft-err').textContent = 'Schreib zuerst, was du gegessen hast.'; $('#ft-err').hidden = false; return; }
       textCheck();
     }
