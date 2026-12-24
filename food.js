@@ -152,16 +152,22 @@
     const L = (Array.isArray(lines) ? lines : []).filter(l => typeof l === 'string'), head = L.find(l => l[0] === '#');
     const parts = L.filter(l => l[0] !== '#').slice(0, 8).map(l => {
       const x = l.split('|').map(s => s.trim()), name = text(x[0], 45), [g, k, p, c, f, b] = x.slice(1, 7).map(s => num(s.replace(',', '.'), 0, 5000));
-      if (!name || !g || [k, p, c, f, b].some(v => v == null) || p + c + f > 105 || k > 910) return null;
-      // Kalorien müssen zu den Nährstoffen passen. Alkohol hat eigene Kalorien.
-      const sum = p * 4 + c * 4 + f * 9, kc = /wein|bier|sekt|schnaps|likör|spritz|radler|cocktail/i.test(name) || Math.abs(k - sum) <= Math.max(30, sum * .25) ? k : Math.round(sum);
-      const ki = { name, brand: 'KI-Schätzung', p, k: kc, c, f, b, veg: /x/i.test(x[7] || ''), serv: null, unit: '', pack: null, shops: [] };
-      const near = closest(find(name), name).filter(t => t.k != null && (/roh|getrocknet|pulver/i.test(name) || !/\b(roh|getrocknet)\b|pulver/i.test(t.name)));
-      const hit = near.find(t => { const m = fit(t, name); return m.low >= 3 && m.n <= 2 && Math.abs(t.k - kc) <= Math.max(40, kc * .35) && Math.abs(t.p - p) <= Math.max(5, p * .4); });
-      const g1 = Math.min(5000, Math.round(g)); if (!g1) return null;
-      return { text: name, list: hit ? [hit, ki, ...near.filter(t => t !== hit).slice(0, 5)] : [ki, ...near.slice(0, 6)], pick: 0, a: { g: g1 }, g: g1, ki: true };
+      if (!name || !g || [k, p, c, f, b].some(v => v == null)) return null;
+      // Meist sind es Werte für die Portion, vom Server auf 100 g umgerechnet. Hat die KI doch je 100 g geschrieben, passt erst das Zurückgerechnete zur Tabelle.
+      const a = one(name, g, [k, p, c, f, b], x[7], find), z = a && a.hit ? null : one(name, g, [k, p, c, f, b].map(v => v * g / 100), x[7], find);
+      return z && (z.hit || !a) ? z.part : a && a.part;
     }).filter(Boolean);
     return { title: head ? text(head.slice(1), 45) : '', parts };
+  };
+  const one = (name, g, [k, p, c, f, b], veg, find) => {
+    if (p + c + f > 105 || k > 910) return null;
+    // Kalorien müssen zu den Nährstoffen passen. Alkohol hat eigene Kalorien.
+    const sum = p * 4 + c * 4 + f * 9, kc = /wein|bier|sekt|schnaps|likör|spritz|radler|cocktail/i.test(name) || Math.abs(k - sum) <= Math.max(30, sum * .25) ? k : Math.round(sum);
+    const ki = { name, brand: 'KI-Schätzung', p: Math.round(p * 10) / 10, k: Math.round(kc), c: Math.round(c * 10) / 10, f: Math.round(f * 10) / 10, b: Math.round(b * 10) / 10, veg: /x/i.test(veg || ''), serv: null, unit: '', pack: null, shops: [] };
+    const near = closest(find(name), name).filter(t => t.k != null && (/roh|getrocknet|pulver/i.test(name) || !/\b(roh|getrocknet)\b|pulver/i.test(t.name)));
+    const hit = near.find(t => { const m = fit(t, name); return m.low >= 3 && m.n <= 2 && Math.abs(t.k - kc) <= Math.max(40, kc * .35) && Math.abs(t.p - p) <= Math.max(5, p * .4); });
+    const g1 = Math.min(5000, Math.round(g)); if (!g1) return null;
+    return { hit: !!hit, part: { text: name, list: hit ? [hit, ki, ...near.filter(t => t !== hit).slice(0, 5)] : [ki, ...near.slice(0, 6)], pick: 0, a: { g: g1 }, g: g1, ki: true } };
   };
 
   /* ---------- Woche ----------
