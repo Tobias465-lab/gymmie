@@ -108,8 +108,8 @@ Regeln:
 - Gramm ist die gegessene Menge, gekocht gewogen und nur das Essbare, ohne Knochen. Alle Werte danach gelten für genau diese Menge, also für die ganze Portion am Teller, nicht für 100 g.
 - Nenn fertige Speisen mit üblichem Namen, nicht jede Zutat: Rindsgulasch, Semmelknödel, Reis gekocht, Kartoffelpüree. Öl, Butter und Obers im Rezept sind in den Werten der Speise schon drin. Eine eigene Zeile bekommen nur Beilagen, Saucen und Fett, die extra dazukommen.
 - Was in der Beschreibung steht, gilt mehr als das Foto. Angegebene Mengen übernimmst du.
-- Schätz die Menge auf dem Foto an Teller, Besteck und Höhe des Essens. Ein Essteller hat etwa 26 cm. Große Portionen schätzt man leicht zu klein.
-- Ohne Angabe gilt eine normale Portion für Erwachsene: Eintopf oder Gulasch 350 g, Suppe 300 g, Fleisch 150 g, Beilage 200 g, ein Knödel 100 g, Salat 100 g. Großer Teller: um ein Drittel mehr.
+- Schätz die Menge auf dem Foto an Teller, Besteck und Höhe des Essens. Ein Essteller hat etwa 26 cm.
+- Nur ohne Foto und ohne Mengenangabe gilt eine normale Portion für Erwachsene: Eintopf oder Gulasch 350 g, Suppe 300 g, Fleisch 150 g, Beilage 200 g, ein Knödel 100 g, Salat 100 g. Großer Teller: um ein Drittel mehr.
 - Das letzte Feld ist x, wenn die Speise fast nur aus Obst oder Gemüse besteht, sonst -. Erdäpfel zählen nicht als Gemüse.
 - Jede Speise aus der Beschreibung bekommt eine eigene Zeile, das Hauptgericht zuerst.
 - Ist kein Essen und kein Getränk zu erkennen, schreib nur: # nichts
