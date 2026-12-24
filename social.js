@@ -18,7 +18,7 @@
     o.bests = st.exercises.filter(e => !e.archived).map(e => {
       let b = null, top = 0;
       for (const s of L.setsOf(st, e.id)) {
-        const v = e.goal === 'jump' ? s.height || 0 : s.emom ? 0 : L.setLoad(e, s) * L.factor(s.reps);
+        const v = e.goal === 'jump' ? s.height || 0 : s.emom || s.flow ? 0 : L.setLoad(e, s) * L.factor(s.reps);
         if (v > top) { top = v; b = s; }
       }
       return b && { name: e.name, v: e.goal === 'jump' ? L.nf(b.height) + ' cm' : L.kgx(e, b.weight) + ' × ' + b.reps, n: L.setsOf(st, e.id).length };

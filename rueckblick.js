@@ -22,7 +22,7 @@
       return { ex, n: now.length, top: top(ex, now), last: before && top(ex, before.sets), kg: sum(now, s => move(ex, s)), kgLast: before ? sum(before.sets, s => move(ex, s)) : null, best: old != null && v != null && v > old * PB };
     });
     const kg = sum(list, x => x.kg), same = list.every(x => x.kgLast != null);
-    return { date, min: min >= 5 && min <= 360 ? min : null, sets: sets.length, kg, diff: same && kg ? kg - sum(list, x => x.kgLast) : null, best: list.filter(x => x.best).length, list };
+    return { date, min: min >= 5 && min <= 360 ? min : null, sets: L.countSets(sets), kg, diff: same && kg ? kg - sum(list, x => x.kgLast) : null, best: list.filter(x => x.best).length, list };
   }
 
   /* Ein Monat, ym wie 2026-12. today begrenzt den laufenden Monat. */
@@ -42,7 +42,7 @@
     for (const s of sets) { const m = by[s.exId].muscles[0]; if (m) mus[m] = (mus[m] || 0) + 1; }
     const most = Object.entries(mus).sort((a, b) => b[1] - a[1])[0] || null, y = +ym.slice(0, 4), m = +ym.slice(5), last = L.addDays((m === 12 ? y + 1 : y) + '-' + String(m === 12 ? 1 : m + 1).padStart(2, '0') + '-01', -1), end = last < today ? last : today;
     const map = K.muscles({ ...st, sets: st.sets.filter(s => s.date <= end) }, end), strong = Object.entries(map).filter(x => !x[1].only).sort((a, b) => b[1].s - a[1].s)[0];
-    return { ym, days: days.size, sets: sets.length, kg: sum(sets, s => move(by[s.exId], s)), best, up: up.sort((a, b) => b.pct - a.pct).slice(0, 3), most: most && { m: most[0], n: most[1] }, strong: strong && sets.length ? { m: strong[0], i: strong[1].i } : null,
+    return { ym, days: days.size, sets: L.countSets(sets), kg: sum(sets, s => move(by[s.exId], s)), best, up: up.sort((a, b) => b.pct - a.pct).slice(0, 3), most: most && { m: most[0], n: most[1] }, strong: strong && sets.length ? { m: strong[0], i: strong[1].i } : null,
       sleep: sleep.length ? sum(sleep, x => x) / sleep.length : null, goals: recs.filter(r => L.full(r.ok)).length, food: recs.filter(r => r.ok && r.ok[2]).length };
   }
   const shift = (ym, n) => { const [y, m] = ym.split('-').map(Number), i = y * 12 + m - 1 + n; return Math.floor(i / 12) + '-' + String(i % 12 + 1).padStart(2, '0'); };

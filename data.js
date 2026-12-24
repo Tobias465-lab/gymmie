@@ -183,6 +183,8 @@
       { ev: 'rule', h: '2,5 Minuten Pause, Schluss bei Tempoverlust', d: 'Praxisregel, damit jede Wiederholung schnell bleibt.', s: [] } ] },
     { t: 'EMOM', items: [
       { ev: 'rule', h: 'Jede Minute ein Satz', d: 'Die App schlägt etwa die Hälfte der Wiederholungen vor, die du am Stück schaffst, und steigert um 1, wenn alle Runden klappen. Das ist Praxis, keine Studienempfehlung. Du kannst einzelne Übungen als EMOM machen und den Rest des Tages mit normalen Sätzen. EMOM-Sätze zählen nicht zu den 10 Wochensätzen und ersetzen keine Einheit Maximalkraft, weil sie weit weg vom Limit sind.', s: [] } ] },
+    { t: 'Komplex', items: [
+      { ev: 'rule', h: 'Mehrere Übungen ohne Absetzen', d: 'Alle Übungen hintereinander sind ein Satz, Pause machst du erst danach. Die App schlägt 8 bis 10 Wiederholungen je Übung und 2 Minuten Pause vor. Das ist Praxis, keine Studienempfehlung. Das Gewicht richtet sich nach der schwersten Übung, deshalb zählen diese Sätze nicht zu den 10 Wochensätzen.', s: [] } ] },
     { t: 'Volleyball', k: 'volleyball', items: [
       { ev: 'study', h: 'Mehrere Wege zu mehr Sprunghöhe', d: 'Auswertung von 2026 mit 32 Studien und 1.147 Spielern: Alle geprüften Arten von Sprungtraining halfen, am besten schnitten Kombinationen mit Krafttraining ab. Dass eine Art klar besser ist, wurde nicht belegt.', s: ['zhang'] },
       { ev: 'mixed', h: 'Schlaggeschwindigkeit: Beine und Brust', d: 'Bei 22 Spielern der ersten spanischen Liga schlugen jene härter, die im Sprung mit Gewicht (Zusammenhang 0,81) und beim Bankdrückwurf (0,55) mehr Kraft hatten. Das ist ein Zusammenhang, kein Beweis, dass das Training den Schlag schneller macht.', s: ['baena'] },
