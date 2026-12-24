@@ -13,7 +13,7 @@
   const Q = ['Müde', 'Mittel', 'Explosiv'];
 
   /* ---------- Speicher ---------- */
-  let st, koerper = null, social = null, broken = false;
+  let st, koerper = null, social = null, rueck = null, broken = false;
   const load = () => {
     let raw = null;
     try { raw = localStorage.getItem(KEY); } catch (e) { broken = true; }
@@ -128,7 +128,7 @@
   }
   function todayCard(d, tr, t) {
     const other = '<button class="btn" data-a="free">Anderes Training</button>', on = st.sets.some(s => s.date === t && !s.old) || L.trained(st, t);
-    const extra = `<div class="btns" style="margin-top:10px">${social && on ? social.photoBtn() : ''}${other}</div>`;
+    const extra = `${tr.ok && st.sets.some(s => s.date === t && !s.old && !s.warm) ? '<button class="btn" style="margin-top:10px" data-a="rday">Zusammenfassung</button>' : ''}<div class="btns" style="margin-top:10px">${social && on ? social.photoBtn() : ''}${other}</div>`;
     if (!d) return `<section class="hero"><h1 style="margin:0">Stell deine Woche zusammen</h1><p class="why">Leg fest, was du an welchem Tag trainierst.</p><button class="btn pri" data-a="goplan">Wochenplan erstellen</button></section>${extra}`;
     if (L.isRest(d)) { let n = 1; while (n < 7 && L.isRest(L.dayPlan(st, L.addDays(t, n)))) n++; const nx = n < 7 ? L.dayPlan(st, L.addDays(t, n)) : null;
       return `<section class="card rest"><h2 style="margin:0">Ruhetag</h2><p class="mute" style="margin-top:6px">Erholung gehört zum Training. Dein Trainingsziel ist heute erfüllt.${nx ? ` ${n === 1 ? 'Morgen' : 'Am ' + L.DAYS[L.wd(L.addDays(t, n))]}: ${esc(dayName(nx))}.` : ''}</p></section>${extra}`; }
@@ -175,8 +175,19 @@
         ${jump || p.quality || !ex(e.id) || ex(e.id).goal !== e.goal ? '' : `<button class="txt" data-a="limit">Neues Gewicht ab ${c.repMax} Wiederholungen ändern</button>`}
         <div class="small stack">${p.needStart ? '' : p.why.map(w => `<p>${esc(w)}</p>`).join('')}${pct ? `<p class="mute">${pct}</p>` : ''}${L.stalled(st, e) ? '<p>Seit 4 Einheiten kein neuer Bestwert. Prüf Schlaf, Essen und Pausen oder mach eine leichtere Woche. Das ist eine Faustregel.</p>' : ''}${e.note ? `<p>Notiz: ${esc(e.note)}</p>` : ''}${warmup(e, p)}</div></details>
       </section>
-      ${its.some(i => i.ex.id !== e.id) ? '<div style="margin-top:14px">' + fold('w-list', 'Andere Übungen', its.filter(i => i.ex.id !== e.id && !i.done && !i.opt).length + ' offen', menu(its.filter(i => i.ex.id !== e.id).map(i => row('go', i.ex.id, i.ex.name, i.done ? '✓' : target(i))))) + '</div>' : ''}`;
+      ${its.some(i => i.ex.id !== e.id) ? '<div style="margin-top:14px">' + fold('w-list', 'Andere Übungen', its.filter(i => i.ex.id !== e.id && !i.done && !i.opt).length + ' offen', menu(its.filter(i => i.ex.id !== e.id).map(i => row('go', i.ex.id, i.ex.name, i.done ? '✓' : target(i))))) + '</div>' : ''}${p.done || its.some(i => i.ex.id === e.id && i.done) ? '' : '<div style="margin-top:8px">' + menu([row('alt', '', 'Gerät besetzt?', 'Übung tauschen')]) + '</div>'}`;
   }
+  /* Übung nur für heute tauschen: Der Tag bekommt eine eigene Fassung (days[Datum].one), der Wochenplan bleibt. */
+  const altSheet = () => { const e = ex(ui.sel); if (!e) return; const t = today(), d = L.dayPlan(st, t), x = Rueckblick.swaps(e, st.exercises, LIB, d ? d.items : []);
+    const now = o => { const f = d && d.items.includes(e.id) && !L.isQuality(o.goal) ? L.eff(o, d.goal) : o; return target({ ex: f, plan: L.plan(st, f, t) }); };
+    openSheet(head('Für heute tauschen') + `<p class="mute" style="margin-bottom:12px">Andere Übungen für ${esc(MUSCLES[e.muscles[0]])} statt ${esc(e.name)}. Dein Wochenplan bleibt gleich.</p>` + (x.own.length ? '<h3 class="sec">Deine Übungen</h3>' + menu(x.own.map(o => row('altgo', 'e:' + o.id, o.name, now(o)))) : '') + (x.lib.length ? '<h3 class="sec">Vorlagen</h3>' + menu(x.lib.map(l => row('altgo', 'l:' + l.lib, l.name))) : '') + (x.own.length || x.lib.length ? '' : '<p>Dafür gibt es keine andere Übung. Du kannst unter Plan eine eigene anlegen.</p>')); };
+  const altGo = v => {
+    const old = JSON.stringify(st), was = ui.sel, t = today(), d = L.dayPlan(st, t); let e = v.startsWith('e:') ? ex(v.slice(2)) : findLib(v.slice(2));
+    if (!e) { e = easy(fromLib(LIB.find(l => l.lib === v.slice(2)))); st.exercises.push(e); } e.archived = false;
+    closeSheet(); ui.sel = e.id; ui.form = null; stopTimer();
+    if (d && !d.emom && d.items.includes(was)) { const to = l => l.includes(e.id) ? l.filter(i => i !== was) : l.map(i => i === was ? e.id : i); setDay(t, r => { r.one = { ...L.restDay(), ...d, items: to(d.items), opt: to(d.opt) }; }); } else { save(); render(); }
+    scrollTo(0, 0); toast('Für heute getauscht', 'Rückgängig', () => { st = JSON.parse(old); ui.sel = was; ui.form = null; save(); render(); });
+  };
   /* Letztes Mal: antippen statt tippen. Der Verlauf steht so da, wie man ihn auf einen Zettel schreibt: 40 kg × 8, +1, +1. */
   const short = (e, w, r) => { const k = L.kgx(e, w); return e.goal === 'jump' || (!w && !/^0 kg$/.test(k)) ? r + (e.goal === 'jump' ? r === 1 ? ' Sprung' : ' Sprünge' : ' Wdh.') : k + ' × ' + r; }, stepTxt = d => d > 0 ? '+' + d : d < 0 ? '−' + -d : '=';
   function lastTime(e, p) {
@@ -200,7 +211,7 @@
   };
 
   function logSet(id) {
-    const e = exFor(id), f = ui.form, jump = e.goal === 'jump', was = L.full(L.okList(st, today()));
+    const e = exFor(id), f = ui.form, jump = e.goal === 'jump', was = L.full(L.okList(st, today())), open = !L.trainState(st, today()).ok;
     readForm();
     const fail = m => { const x = $('#f-err'); x.textContent = m; x.hidden = false; };
     let w = jump ? 0 : parse(f.w); const r = parse(f.r), h = f.h === '' ? null : parse(f.h);
@@ -225,8 +236,10 @@
     if (!s.warm && ui.work) startTimer(L.cfg(st, e).rest); else stopTimer();
     render(true);
     const rk = L.rankOf(L.points(st).total);
-    if (!was && L.full(L.okList(st, today()))) party();
+    const plan = L.dayPlan(st, today()), end = open && !!plan && !L.isRest(plan) && L.trainState(st, today()).ok;
+    if (!was && L.full(L.okList(st, today()))) party(end);
     else if (rk.i > oldRank && rk.i > st.settings.rankSeen) { st.settings.rankSeen = rk.i; save(); openSheet(head('Neuer Rang') + `<div class="party"><img src="${rankImg(rk.i)}" alt=""><h1>${rk.name}</h1><p class="mute" style="margin:8px 0 18px">${rk.next ? 'Nächstes Ziel: ' + rk.next.name : 'Du hast den höchsten Rang erreicht.'}</p><button class="btn pri" data-a="close">Weiter trainieren</button></div>`); }
+    else if (end) rueck.day();
     else if (max != null && nm > max * 1.005) toast('Neuer Bestwert: ' + nf(Math.round(nm * 10) / 10) + (jump ? ' cm' : ' kg geschätzte Maximalkraft'));
     else toast(p.done ? e.name + ' ist für heute erledigt' : 'Gespeichert');
   }
@@ -282,14 +295,15 @@
     em = null; setup = null; emLast = -1; ui.work = false; ui.form = null; L.sync(st, x.date); if (save()) emSave();
     if (!resting() && lock) { lock.release().catch(() => {}); lock = null; }
     render(true);
-    if (!was && L.full(L.okList(st, today()))) party(); else toast(n >= x.rounds * x.items.length ? 'EMOM geschafft' : c ? c + (c === 1 ? ' Minute' : ' Minuten') + ' gespeichert' : 'EMOM beendet, nichts gespeichert');
+    const all = n >= x.rounds * x.items.length && x.date === today() && c;
+    if (!was && L.full(L.okList(st, today()))) party(all); else if (all) rueck.day(); else toast(n >= x.rounds * x.items.length ? 'EMOM geschafft' : c ? c + (c === 1 ? ' Minute' : ' Minuten') + ' gespeichert' : 'EMOM beendet, nichts gespeichert');
   }
   const emRead = () => { if (!setup) return; setup.items.forEach((i, n) => { if ($('#m-w' + n)) { i.w = $('#m-w' + n).value; i.r = $('#m-r' + n).value; } }); if ($('#m-n')) setup.rounds = $('#m-n').value; };
 
   /* ---------- Tagesziele ---------- */
   const gdate = () => L.addDays(today(), -ui.gd);
   const dayRec = d => st.days[d] || (st.days[d] = { sleep: null, protein: null, fin: false, swap: null, ok: [false, false, false] });
-  const party = () => { const S = L.dayStreak(st, today()); openSheet(`<div class="party"><div class="bigflame">${FLAME}</div><h1>${S.n} ${S.n === 1 ? 'Tag' : 'Tage'} in Folge</h1><p class="mute" style="margin:8px 0 18px">Training, Schlaf und Protein: alle 3 Ziele geschafft.${S.n % 7 === 0 ? ' Du bekommst einen Joker.' : ''}</p><button class="btn pri" data-a="close">Weiter so</button></div>`); };
+  const party = sum => { const S = L.dayStreak(st, today()); openSheet(`<div class="party"><div class="bigflame">${FLAME}</div><h1>${S.n} ${S.n === 1 ? 'Tag' : 'Tage'} in Folge</h1><p class="mute" style="margin:8px 0 18px">Training, Schlaf und Protein: alle 3 Ziele geschafft.${S.n % 7 === 0 ? ' Du bekommst einen Joker.' : ''}</p><button class="btn pri" data-a="close">Weiter so</button>${sum ? '<button class="btn" style="margin-top:10px" data-a="rday">Training ansehen</button>' : ''}</div>`); };
   function setDay(date, fn, msg) {
     const was = L.full(L.okList(st, today()));
     const rec = st.days[date], keep = date !== today() && rec ? rec.ok[0] : null; fn(dayRec(date)); L.sync(st, date);
@@ -532,6 +546,7 @@
     const used = new Set(st.exercises.filter(e => !e.archived && !L.isQuality(e.goal)).flatMap(e => [...e.muscles, ...e.secondary]));
     let html = `<div class="head"><h1>Fortschritt</h1></div><div class="stats"><div><b>${S.n}</b><span>Tagesserie</span></div><div><b>${S.best}</b><span>Beste Serie</span></div><div><b>${pts.pbs}</b><span>${pts.pbs === 1 ? 'Bestwert' : 'Bestwerte'}</span></div></div>`;
     html += koerper.card();
+    if (Rueckblick.first(st)) html += '<div style="margin-top:10px">' + menu([row('rmonth', '', 'Monatsrückblick', L.pdate(t).toLocaleDateString('de-DE', { month: 'long' }))]) + '</div>';
     const top = L.weekSets(st, t), wrow = x => row('prog', x.ex.id, x.ex.name, x.n + (x.n === 1 ? ' Satz' : ' Sätze'));
     html += `${!list.length ? '' : '<h2>Diese Woche</h2>' + (top.length ? menu(top.slice(0, 5).map(wrow)) + (top.length > 5 ? fold('p-week', 'Weitere Übungen', String(top.length - 5), menu(top.slice(5).map(wrow))) : '') : '<p class="mute">Noch keine Sätze.</p>')}`;
     if (list.length) {
@@ -703,8 +718,8 @@
     tab: v => { toastEl.hidden = true; ui.tab = v; ui.work = false; ui.sel = null; ui.form = null; render(true); if (v === 'freunde' && social) social.refresh(); }, close: closeSheet, ranks: ranksSheet, lib: libSheet,
     back: () => { ui.work = false; setup = null; ui.form = null; render(true); }, goplan: () => A.tab('plan'), seg: v => { ui.seg = v; render(true); },
     go: v => { if (!v) { const i = items().find(i => !i.done && !i.opt && i.plan.sets > 0) || items()[0]; v = i.ex.id; } closeSheet(); ui.tab = 'heute'; ui.work = true; ui.sel = v; ui.form = null; render(true); },
-    free: freeSheet, streak: streakSheet,
-    fin: () => { ui.work = false; stopTimer(); setDay(today(), r => r.fin = true, 'Training abgeschlossen'); },
+    free: freeSheet, streak: streakSheet, alt: altSheet, altgo: altGo,
+    fin: () => { ui.work = false; stopTimer(); setDay(today(), r => r.fin = true, 'Training abgeschlossen'); if (!(sheet.open && sheet.querySelector('.party')) && Rueckblick.session(st, today())) { toastEl.hidden = true; rueck.day(); } },
     gtrain: () => { const d = L.dayPlan(st, today()); if (!d) return A.goplan(); if (L.isRest(d)) return toast('Heute ist Ruhetag. Das Ziel ist erfüllt.'); if (d.emom && !L.trainState(st, today()).ok) A.emom(); else if (d.items.length && !d.emom && !L.trainState(st, today()).ok) A.go(); else wdaySheet(L.wd(today())); },
     emom: () => { stopTimer(); closeSheet(); ui.tab = 'heute'; ui.work = 'emom'; setup = null; render(true); },
     emgo: () => {
@@ -820,6 +835,8 @@
 
   koerper = Koerper.create({ $, esc, nf, head, row, menu, fold, openSheet, closeSheet, toast, rankImg, today, dlong, ex, save, state: () => st, render: () => render(), open: () => A.tab('koerper'), friends: () => social ? social.friends() : [], sharesMuscles: () => !!social && social.shares('muscles') });
   Object.assign(A, koerper.actions);
+  rueck = Rueckblick.create({ $, esc, nf, head, openSheet, toast, today, setText, dayName, MUSCLES, RANKS, state: () => st });
+  Object.assign(A, rueck.actions);
   if (TABS.freunde) { social = Social.create({ dayName, takePlan: (p, days) => {
     const old = JSON.stringify(st), n = L.takePlan(st, p, days, e => { const l = e.lib && LIB.find(x => x.lib === e.lib), b = l ? fromLib(l) : { id: L.uid(), step: 2.5, baseline: [], baselineDate: null, repMin: null, repMax: null, sets: null, rest: null, std: null, lib: null, note: '', archived: false }; if (l && l.goal !== e.goal) Object.assign(b, { repMin: null, repMax: null, sets: null }); return { ...b, name: e.name, goal: e.goal, muscles: e.muscles, secondary: e.secondary, bwPct: e.bwPct }; });
     ui.tab = 'plan'; ui.seg = 'woche'; ui.work = false; commit(); scrollTo(0, 0);
