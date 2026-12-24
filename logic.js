@@ -54,6 +54,9 @@
   /* ---------- Datum (lokal, als JJJJ-MM-TT) ---------- */
   const pad = n => String(n).padStart(2, '0');
   const dstr = d => d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate());
+  /* Der Tag beginnt in Gymmie um 6 Uhr. Was davor passiert, gehört noch zum Vortag, auch ein Training über Mitternacht. */
+  const DAY_START = 6, isNight = d => d.getHours() < DAY_START;
+  const dayOf = d => dstr(isNight(d) ? new Date(d.getFullYear(), d.getMonth(), d.getDate() - 1, 12) : d);
   const pdate = s => { const [y, m, d] = s.split('-').map(Number); return new Date(y, m - 1, d, 12); };
   const addDays = (s, n) => { const d = pdate(s); d.setDate(d.getDate() + n); return dstr(d); };
   const diffDays = (a, b) => Math.round((pdate(b) - pdate(a)) / 864e5);
@@ -579,6 +582,38 @@
     if (!had && !st.sets.some(s => s.date === date && !s.old) && !(st.games || []).some(g => g.date === date)) return;
     st.days[date] = { sleep: null, protein: null, fin: false, swap: null, ...had, pg: proteinGoal(st, date), sg: st.settings.sleepGoal, ok: okList(st, date) };
   };
+  /* Einmal beim Umstieg auf den Tagesbeginn um 6 Uhr (Version 41): Sätze der letzten Tage, die nach Mitternacht schon unter dem neuen Datum
+     gelandet sind, kommen zum Vortag. Läuft das noch in der Nacht, kommt auch alles andere mit, denn dann kann es nur von vorhin sein. Schlaf bleibt. */
+  const nightFix = (st, now) => {
+    const cal = dstr(now), night = isNight(now); let moved = 0;
+    for (let i = 6; i >= 0; i--) {
+      const d = addDays(cal, -i), p = addDays(d, -1), live = night && d === cal, on = x => x.date === d, own = st.sets.some(s => s.date === p && !s.old);
+      const late = st.sets.filter(s => on(s) && !s.old && s.ts > 0 && dstr(new Date(s.ts)) === d && isNight(new Date(s.ts))), rec = st.days[d];
+      const games = live ? st.games.filter(on) : [], kg = live ? st.profile.weights.filter(on) : [];
+      if (!late.length && !games.length && !kg.length && !(live && rec)) continue;
+      const flows = Math.max(0, ...st.sets.filter(s => s.date === p && s.flow).map(s => s.flow));
+      late.forEach(s => { s.date = p; if (s.flow) s.flow += flows; });
+      games.forEach(g => { if (st.games.some(x => x.date === p && gameSport(x) === gameSport(g))) st.games.splice(st.games.indexOf(g), 1); else g.date = p; });
+      if (kg.length) { st.profile.weights = st.profile.weights.filter(w => w.date !== p); kg.forEach(w => w.date = p); }
+      moved += late.length + games.length + kg.length;
+      const to = st.days[p] || (st.days[p] = { sleep: null, protein: null, fin: false, swap: null, ok: [false, false, false] }), rest = st.sets.some(s => on(s) && !s.old);
+      if (live && rec) {
+        if (rec.protein != null) to.protein = Math.min(1000, Math.round(((to.protein || 0) + rec.protein) * 10) / 10);
+        if (rec.food) to.food = [...(to.food || []), ...rec.food].slice(0, 60);
+        if (!own && !to.fin && to.swap == null && !to.one) { if (rec.swap != null) to.swap = rec.swap; if (rec.one) to.one = rec.one; }
+        if (rec.foto) to.foto = true;
+        moved++;
+      }
+      if (rec && !rest) {
+        if (rec.emf) to.emf = true;
+        if (rec.fin && !trainState(st, p).ok) to.fin = true;
+        rec.fin = false; delete rec.emf;
+      }
+      if (live) { if (rec) { if (rec.sleep == null) delete st.days[d]; else st.days[d] = { sleep: rec.sleep, protein: null, fin: false, swap: null, ok: [false, false, false] }; } sync(st, p); }
+      else { to.ok = [to.ok[0] || trainState(st, p).ok, to.ok[1], to.ok[2]]; if (rec) rec.ok = [trainState(st, d).ok, rec.ok[1], rec.ok[2]]; }
+    }
+    return moved;
+  };
   /* Serie: Tage in Folge mit allen 3 Zielen. Alle 7 Tage gibt es einen Joker (höchstens 2), der einen verpassten Tag rettet. */
   const dayStreak = (st, today) => {
     const ds = Object.keys(st.days).filter(d => d <= today && (st.days[d].ok || []).some(Boolean)).sort();
@@ -823,7 +858,7 @@
     return o;
   };
 
-  const L = { KCAL, AIMS, energy, kcalPlan, kcalCheck, recall, packPlan, readPlan, takePlan, proteinDay, proteinMonth, sleepDay, sleepMonth, SPORTS, gameSport, sportsOf, setSports, DAYS, wd, eff, goalOf, restDay, isRest, full, dayPlan, fixDay, howOf, isBlock, flowItems, countSets, dayItems, emomItems, isBody, emomSets, trainState, proteinGoal, goals, okList, sync, dayStreak, planHints, GOALS, REP_LIMITS, MUSCLES, HELP, WEEK_SETS, WEEK_DAYS, RANKS, RP, isQuality, dstr, pdate, addDays, diffDays, weekStart, isDate, factor, maxReps, bwAt, share, setLoad, setE1, setsOf, sessionsOf, estimate, cfg, plan, status, queue, weekMuscles, weekSets, series, stalled, points, WP, weekScore, trained, settle, rankOf, streak, exRank, uid, blank, clean, merge, nf, kgx, jumpCap, contactsOn, rnd };
+  const L = { KCAL, AIMS, energy, kcalPlan, kcalCheck, recall, packPlan, readPlan, takePlan, proteinDay, proteinMonth, sleepDay, sleepMonth, SPORTS, gameSport, sportsOf, setSports, DAYS, wd, eff, goalOf, restDay, isRest, full, dayPlan, fixDay, howOf, isBlock, flowItems, countSets, dayItems, emomItems, isBody, emomSets, trainState, proteinGoal, goals, okList, sync, nightFix, dayOf, isNight, dayStreak, planHints, GOALS, REP_LIMITS, MUSCLES, HELP, WEEK_SETS, WEEK_DAYS, RANKS, RP, isQuality, dstr, pdate, addDays, diffDays, weekStart, isDate, factor, maxReps, bwAt, share, setLoad, setE1, setsOf, sessionsOf, estimate, cfg, plan, status, queue, weekMuscles, weekSets, series, stalled, points, WP, weekScore, trained, settle, rankOf, streak, exRank, uid, blank, clean, merge, nf, kgx, jumpCap, contactsOn, rnd };
   root.L = L;
   if (typeof module !== 'undefined' && module.exports) module.exports = L;
 })(typeof window !== 'undefined' ? window : globalThis);

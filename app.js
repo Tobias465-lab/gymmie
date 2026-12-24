@@ -4,7 +4,7 @@
   const KEY = 'gymmie.v1', UNDO = 'gymmie.v1.undo';
   const $ = s => document.querySelector(s);
   const esc = v => String(v == null ? '' : v).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-  const today = () => L.dstr(new Date());
+  const today = () => L.dayOf(new Date());
   const nf = L.nf;
   const parse = v => { const t = String(v).trim().replace('−', '-').replace(',', '.'); return /^[-+]?\d+(\.\d*)?$|^[-+]?\.\d+$/.test(t) ? Number(t) : NaN; };
   const dshort = s => L.pdate(s).toLocaleDateString('de-DE', { day: 'numeric', month: 'short' });
@@ -122,7 +122,7 @@
     if (ui.work && ui.work !== 'flow' && ui.sel && ex(ui.sel)) return vWork();
     ui.work = false;
     const t = today(), g = L.goals(st, t), S = L.dayStreak(st, t), pts = L.points(st), rk = L.rankOf(pts.total), d = L.dayPlan(st, t), a = L.weekStart(t);
-    const top = `<header class="top"><div class="grow"><p class="mute">${L.pdate(t).toLocaleDateString('de-DE', { day: 'numeric', month: 'long' })}</p><h1>${L.DAYS[L.wd(t)]}</h1></div>
+    const top = `<header class="top"><div class="grow"><p class="mute">${L.pdate(t).toLocaleDateString('de-DE', { day: 'numeric', month: 'long' })}${L.isNight(new Date()) ? ', neuer Tag ab 6 Uhr' : ''}</p><h1>${L.DAYS[L.wd(t)]}</h1></div>
       <button class="pill ${S.todayDone ? 'hot' : ''}" data-a="streak" aria-label="Tagesserie: ${S.n}">${FLAME}<b>${S.n}</b></button><button data-a="ranks" aria-label="Rang ${rk.name}"><img src="${rankImg(rk.i)}" alt="" width="46" height="46"></button></header>`;
     const strip = `<div class="week">${[0, 1, 2, 3, 4, 5, 6].map(i => { const x = L.addDays(a, i), rec = st.days[x], ok = x === t ? S.todayDone : L.full(rec && rec.ok), p = L.dayPlan(st, x); const state = ok ? 'full' : S.used[x] ? 'joker' : ''; const lab = !p ? '' : L.isRest(p) ? 'Ruhe' : dayName(p);
       return `<button data-a="wday" data-v="${i}" class="${state} ${x === t ? 'now' : ''}" aria-label="${L.DAYS[i]}: ${esc(lab || 'kein Plan')}${ok ? ', alle Ziele geschafft' : S.used[x] ? ', Joker eingesetzt' : ''}"><span>${L.DAYS[i].slice(0, 2)}</span><i>${ok ? '✓' : S.used[x] ? 'J' : L.pdate(x).getDate()}</i></button>`; }).join('')}</div>`;
@@ -916,7 +916,13 @@
   } }).actions);
   food = Food.create({ ai: social && { api: social.api, on: social.on, account: () => A.tab('freunde') }, $, esc, nf, head, row, menu, fold, openSheet, closeSheet, toast, parse, r1, sheet, dayToggle, calendar, gdate, setDay, protSheet, basics: D.FOODS, uid: L.uid, save, state: () => st, energy: L.energy, KCAL: L.KCAL, days: () => st.plan ? st.plan.filter(d => d.items.length || d.vb).length : 0, profile: () => { render(); profView('goals'); }, goal: d => L.proteinDay(st, d, today()).goal, today, go: d => { ui.gd = L.diffDays(d, today()); protSheet(); }, sync: () => { L.sync(st, today()); save(); render(); }, L, kg: d => L.bwAt(st, d) });
   Object.assign(A, food.actions);
+  /* Einmal beim Umstieg auf den Tagesbeginn um 6 Uhr */
+  const NK = KEY + '.tag6'; let night = 0;
+  try {
+    if (!localStorage.getItem(NK)) { night = L.nightFix(st, new Date()); if (em && em.date > today()) { em.date = today(); emSave(); } if (!night || save()) localStorage.setItem(NK, '1'); }
+  } catch (e) {}
   theme(); render();
+  if (night) toast('Einträge nach Mitternacht zählen jetzt zum Tag davor');
   if (broken) toast('Dieser Browser erlaubt kein Speichern. Öffne Gymmie nicht im privaten Modus.');
   if ('serviceWorker' in navigator && /^https?:$/.test(location.protocol)) {
     let asked = false;
