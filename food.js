@@ -134,7 +134,7 @@
   // „10 Erdbeeren“ sind 10 Stück und nicht 10 Handvoll. Gramm pro Stück, Faustregeln.
   const PIECE = [['erdbeer', 15], ['himbeer', 4], ['heidelbeer', 1.5], ['kirsche', 8], ['traube', 6], ['olive', 4], ['mandel', 1.2], ['walnuss', 4], ['walnuesse', 4], ['haselnuss', 1], ['haselnuesse', 1], ['cashew', 1.5], ['gummibaer', 2.5]];
   const piece = (a, f) => { if (a.n == null || a.box || (f.unit && f.unit !== 'Handvoll' && f.unit !== 'Portion')) return null; const w = words(f.name)[0] || '', x = PIECE.find(([k]) => w.startsWith(k) || w.endsWith(k) || w.endsWith(k + 'n')); return x ? a.n * x[1] : null; };
-  const grams = (a, f) => { const g = a.g != null ? a.g : piece(a, f) != null ? piece(a, f) : a.many && !(f.unit && a.many[1] >= 200 && f.serv) ? a.many[0] * a.many[1] : (a.many ? a.many[0] : a.n || 1) * (f.serv || 100); return Math.min(5000, Math.max(1, Math.round(g * 10) / 10)); };
+  const grams = (a, f) => { const g = a.g != null ? a.g : piece(a, f) != null ? piece(a, f) : a.many && !(f.unit && a.many[1] >= 200 && f.serv) ? a.many[0] * a.many[1] : (a.many ? a.many[0] : (a.n || 1) * (a.n && f.unit === 'Hälfte' ? 2 : 1)) * (f.serv || 100); return Math.min(5000, Math.max(1, Math.round(g * 10) / 10)); };
   /* Für Freitext zählt das ganze Wort: „Milch“ ist Vollmilch und nicht Milchreis. */
   const stem = w => w.length > 3 ? w.replace(/(en|er|e|n|s)$/, '') : w;
   const fit = (f, q) => { const n = norm(f.name).split(/[^a-z0-9-]+/).filter(Boolean), cut = n.findIndex(z => /^(mit|und|in|auf|aus|von)$/.test(z)), al = words((f.brand || '') + ' ' + (f.al || '')); let low = 9, sum = 0; const ws = words(q);
