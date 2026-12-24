@@ -284,7 +284,7 @@
       run++; const L = app.L, M = L.proteinMonth(app.state(), m, app.today());
       app.calendar({ back: 'fday', month: m, days: M.days, mon: 'cmon', day: 'cday', cell: x => [x.ok ? 'done' : x.any ? 'part' : '', x.ok ? '✓' : x.any ? Math.round(x.v / x.goal * 100) + ' %' : '', x.ok ? 'Ziel erreicht, ' + nf(x.v) + ' g' : nf(x.v) + ' von ' + x.goal + ' g'],
         sum: M.any && `<p><b>${M.ok} von ${M.of} ${M.of === 1 ? 'Tag' : 'Tagen'} geschafft</b></p><p class="small mute" style="margin-top:4px">An ${M.any} ${M.any === 1 ? 'Tag' : 'Tagen'} eingetragen, im Schnitt ${nf(M.avg)} g Protein.</p>`,
-        hint: 'Grün heißt, du hast dein Protein-Ziel erreicht. Tippe auf einen Tag, um ihn anzusehen oder etwas nachzutragen.' });
+        hint: 'Grün heißt, du hast mindestens 90 % von deinem Protein-Ziel erreicht. Tippe auf einen Tag, um ihn anzusehen oder etwas nachzutragen.' });
     }
 
     /* ---------- Kalorienziel, freiwillig: erst das Ziel, dann der Vorschlag ---------- */

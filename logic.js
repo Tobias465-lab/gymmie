@@ -508,9 +508,11 @@
     return { ok: !!rec.fin || (of ? n >= of : sets), rest: false, n, of, sets, ...em };
   };
   const proteinGoal = (st, date) => Math.round(bwAt(st, date) * st.settings.proteinPerKg / 5) * 5;
+  /* Geschafft ist das Protein ab 90 % vom Ziel (Faustregel): Mengen sind oft geschätzt. Das angezeigte Ziel bleibt voll. */
+  const proteinOk = (v, goal) => v != null && v * 10 >= goal * 9;
   const goals = (st, date) => {
     const r = st.days[date] || {}, t = trainState(st, date), pg = proteinGoal(st, date);
-    return { train: t, sleep: { v: r.sleep, goal: st.settings.sleepGoal, ok: r.sleep != null && r.sleep >= st.settings.sleepGoal }, protein: { v: r.protein, goal: pg, ok: r.protein != null && r.protein >= pg } };
+    return { train: t, sleep: { v: r.sleep, goal: st.settings.sleepGoal, ok: r.sleep != null && r.sleep >= st.settings.sleepGoal }, protein: { v: r.protein, goal: pg, ok: proteinOk(r.protein, pg) } };
   };
   /* Tagesbedarf in kcal, grobe Schätzung nach DGE. sex: 'm', 'w' oder '' (Mittelwert), pal: Alltag 1,4 bis 2,0, days: Sporttage pro Woche.
      Ab 19 aus Gewicht und Alter (Ruheverbrauch nach Müller), von 10 bis 18 aus der Tabelle der Richtwerte. Sport: 4 bis 5 Tage sind 0,3 PAL, weniger anteilig (Faustregel).
@@ -559,7 +561,7 @@
   /* Kalender beim Essen: Protein eines Tages, gemessen am Ziel, das damals galt. */
   const proteinDay = (st, date, today) => {
     const r = st.days[date] || {}, goal = (date < addDays(today, -1) && r.pg) || proteinGoal(st, date), v = r.protein || 0;
-    return { v, goal, ok: v > 0 && (v >= goal || !!(r.ok && r.ok[2])), any: v > 0 };
+    return { v, goal, ok: v > 0 && (proteinOk(v, goal) || !!(r.ok && r.ok[2])), any: v > 0 };
   };
   /* Schlaf: near ist bis 1,5 Stunden unter dem Ziel (Faustregel), low noch weniger. */
   const sleepDay = (st, date, today) => {
@@ -692,6 +694,8 @@
   /* Umstieg auf die Wochenwertung: Was nach alter Rechnung erreicht war, bleibt als Sockel stehen. Außerdem hält die Woche
      ihr Ziel fest, sobald trainiert wurde, damit eine Planänderung die laufende Wertung nicht verschiebt. */
   const settle = (st, today) => {
+    // Heute und gestern gleich nach der 90-%-Regel werten, auch wenn seit dem Update nichts Neues eingetragen wurde.
+    for (const d of [addDays(today, -1), today]) { const r = st.days[d]; if (r && r.ok && !r.ok[2] && proteinOk(r.protein, r.pg || proteinGoal(st, d))) r.ok = [r.ok[0], r.ok[1], true]; }
     const s = st.settings, w = weekStart(today);
     if (!s.from) { s.base = Math.max(0, points(st).total - scoreSince(st, w)); s.from = w; }
     if (!st.weekGoal) st.weekGoal = {};

@@ -379,7 +379,7 @@
   const streakSheet = () => { const S = L.dayStreak(st, today()), g = L.okList(st, today()), open = ['Training', 'Schlaf', 'Protein'].filter((_, i) => !g[i]);
     openSheet(head('Tagesserie') + `<div class="party"><div class="bigflame ${S.todayDone ? '' : 'off'}">${FLAME}</div><h1>${S.n} ${S.n === 1 ? 'Tag' : 'Tage'}</h1><p class="mute" style="margin-top:6px">${S.todayDone ? 'Heute ist geschafft.' : 'Heute fehlt noch: ' + open.join(', ') + '.'}</p></div>
       <div class="stats two" style="margin:14px 0"><div><b>${S.best}</b><span>Beste Serie</span></div><div><b>${S.jokers}</b><span>${S.jokers === 1 ? 'Joker' : 'Joker'} übrig</span></div></div>
-      <div class="card small stack"><p>Ein Tag zählt, wenn alle 3 Ziele erfüllt sind. An Ruhetagen gilt Training als erfüllt.</p><p>Alle 7 Tage bekommst du einen Joker, höchstens 2. Verpasst du einen Tag, rettet er deine Serie automatisch.</p><p>Schlaf und Protein kannst du für gestern noch nachtragen.</p></div>`); };
+      <div class="card small stack"><p>Ein Tag zählt, wenn alle 3 Ziele erfüllt sind. An Ruhetagen gilt Training als erfüllt. Beim Protein reichen 90 % vom Ziel, bei dir ${nf(Math.ceil(L.proteinGoal(st, today()) * 9 / 10))} von ${L.proteinGoal(st, today())} g.</p><p>Alle 7 Tage bekommst du einen Joker, höchstens 2. Verpasst du einen Tag, rettet er deine Serie automatisch.</p><p>Schlaf und Protein kannst du für gestern noch nachtragen.</p></div>`); };
 
   /* ---------- Plan ---------- */
   function vPlan() {
