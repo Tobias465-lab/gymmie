@@ -1,4 +1,4 @@
-const VERSION = 37; // Bei jeder Änderung an der App um 1 erhöhen, sonst behalten Handys die alte Fassung.
+const VERSION = 39; // Bei jeder Änderung an der App um 1 erhöhen, sonst behalten Handys die alte Fassung.
 const PREFIX = 'gymmie-app-';
 const CACHE = PREFIX + VERSION;
 const FILES = ['./', 'style.css', 'logic.js', 'data.js', 'koerper.js', 'social.js', 'food.js', 'lebensmittel.js', 'marken.js', 'notizen.js', 'rueckblick.js', 'app.js', 'manifest.webmanifest',

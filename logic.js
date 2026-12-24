@@ -120,6 +120,9 @@
 
   /* Übung mit dem Ziel des Tages. Eigene Feineinstellungen gelten nur für das eigene Ziel der Übung. */
   const eff = (ex, goal) => !goal || goal === ex.goal || ex.goal === 'jump' || goal === 'jump' ? ex : { ...ex, goal, repMin: null, repMax: null, sets: null, rest: null };
+  /* Trainingsart je Übung an einem Tag. d.how: { Übungs-ID: 'emom' oder Ziel }, ohne Eintrag gilt das Ziel des Tages, sonst das der Übung.
+     Pläne bis Version 38 kennen kein how: Steht dort emom, macht der ganze Tag EMOM. Sprünge bleiben Sprünge, außer im EMOM. */
+  const howOf = (d, ex) => { const h = d.emom ? d.how ? d.how[ex.id] : 'emom' : d.how && d.how[ex.id] !== 'emom' ? d.how[ex.id] : null; return h === 'emom' ? h : ex.goal === 'jump' ? 'jump' : h || d.goal || ex.goal; };
   const goalOf = (ex, s) => s.emom ? 'emom' : s.goal || ex.goal;
 
   const cfg = (st, ex) => {
@@ -133,9 +136,10 @@
       sets = Math.max(3, Math.min(5, Math.ceil(WEEK_SETS / (WEEK_DAYS * n))));
       // Mit Wochenplan: was auf 10 Sätze fehlt, auf die geplanten Einheiten verteilen (3 oder 4 Sätze je Übung)
       let own = 0, other = 0;
-      (st.plan || []).forEach(d => !d.emom && d.items.forEach(id => {
+      (st.plan || []).forEach(d => d.items.forEach(id => {
         const e = st.exercises.find(x => x.id === id && !x.archived); if (!e || (d.opt || []).includes(id)) return;
-        const g = eff(e, d.goal), fix = e.sets || (g.goal === 'hyper' ? 0 : 3); if (isQuality(g.goal) || g.goal === 'endurance') return;
+        const h = howOf(d, e); if (h === 'emom') return;
+        const g = eff(e, h), fix = e.sets || (g.goal === 'hyper' ? 0 : 3); if (isQuality(g.goal) || g.goal === 'endurance') return;
         if (g.muscles.includes(m)) { if (fix) other += fix; else own++; } else if ((g.secondary || []).includes(m)) other += (fix || 3) / 2;
       }));
       if (own) sets = Math.max(3, Math.min(4, Math.ceil((WEEK_SETS - other) / own)));
@@ -423,12 +427,12 @@
   };
 
   /* ---------- Wochenplan und Tagesziele ----------
-     st.plan: null oder 7 Tage (Montag zuerst): { name, goal, items: [Übungs-IDs], vb }.
-     st.days[Datum]: { sleep, protein, fin, swap, ok: [Training, Schlaf, Protein] }. „ok“ hält fest, was an dem Tag galt,
+     st.plan: null oder 7 Tage (Montag zuerst): { name, goal, items: [Übungs-IDs], vb, emom: Runden oder null, how: Trainingsart je Übung }.
+     st.days[Datum]: { sleep, protein, fin, emf (EMOM geschafft), swap, ok: [Training, Schlaf, Protein] }. „ok“ hält fest, was an dem Tag galt,
      damit spätere Änderungen an Plan oder Zielwerten alte Tage nicht umschreiben. */
   const DAYS = ['Montag', 'Dienstag', 'Mittwoch', 'Donnerstag', 'Freitag', 'Samstag', 'Sonntag'];
   const wd = date => (pdate(date).getDay() + 6) % 7;
-  const restDay = () => ({ name: '', goal: null, items: [], vb: false, sport: null, opt: [], emom: null });
+  const restDay = () => ({ name: '', goal: null, items: [], vb: false, sport: null, opt: [], emom: null, how: {} });
   /* Sportarten, die im Plan, bei heute gewählten Trainings oder im alten Volleyball-Haken vorkommen */
   /* Sportarten, die im Stand vorkommen, und die Auswahl aus den Einstellungen (null: noch nicht gefragt). */
   const sportsUsed = st => { const u = new Set([...(st.plan || []).map(d => d.sport), ...Object.values(st.days).map(r => r.one && r.one.sport), ...st.games.map(gameSport)].filter(isSport)); if (st.profile.volleyball) u.add('volleyball'); return Object.keys(SPORTS).filter(k => u.has(k)); };
@@ -449,18 +453,23 @@
     const rec = st.days[date], one = rec && rec.one;
     if (!st.plan && !one) return null;
     const d = one || st.plan[rec && rec.swap != null ? rec.swap : wd(date)];
-    const have = new Set(st.exercises.filter(e => !e.archived).map(e => e.id));
-    const items = d.items.filter(i => have.has(i)); return { ...d, items, opt: (d.opt || []).filter(i => items.includes(i)), emom: items.length && d.emom ? d.emom : null };
+    return fixDay(st, d);
+  };
+  /* Ein Tag, wie er gilt: nur vorhandene Übungen, how ausgeschrieben. em: Übungen im EMOM */
+  const fixDay = (st, d) => {
+    const by = Object.fromEntries(st.exercises.filter(e => !e.archived).map(e => [e.id, e])), items = d.items.filter(i => by[i]), how = {};
+    for (const i of items) { const h = howOf(d, by[i]); if (h === 'emom' || (d.how && d.how[i] && d.how[i] !== 'emom')) how[i] = h; }
+    const em = items.filter(i => how[i] === 'emom'); return { ...d, items, how, em, opt: (d.opt || []).filter(i => items.includes(i) && how[i] !== 'emom'), emom: em.length ? d.emom : null };
   };
   const dayItems = (st, date) => {
     const d = dayPlan(st, date);
-    return d && !d.emom ? d.items.map(id => { const ex = eff(st.exercises.find(e => e.id === id), d.goal), p = plan(st, ex, date); return { ex, plan: p, done: p.done && p.doneSets > 0, opt: d.opt.includes(id) }; }) : [];
+    return d ? d.items.filter(id => d.how[id] !== 'emom').map(id => { const e = st.exercises.find(e => e.id === id), ex = eff(e, howOf(d, e)), p = plan(st, ex, date); return { ex, plan: p, done: p.done && p.doneSets > 0, opt: d.opt.includes(id) }; }) : [];
   };
-  /* EMOM: jede Minute ein Satz, reihum. d.emom = Runden. Vorschlag: etwa die Hälfte dessen, was am Stück geht (Faustregel). */
+  /* EMOM: jede Minute ein Satz, reihum durch die Übungen in d.em. d.emom = Runden. Vorschlag: etwa die Hälfte dessen, was am Stück geht (Faustregel). */
   const emomSets = (st, date) => st.sets.filter(s => s.date === date && s.emom && !s.warm);
   const emomItems = (st, date) => {
     const d = dayPlan(st, date), bw = bwAt(st, date);
-    return d && d.emom ? d.items.map(id => {
+    return d && d.emom ? d.em.map(id => {
       const ex = st.exercises.find(e => e.id === id), last = sessionsOf(st, id, date).map(h => h.sets.filter(s => s.emom)).filter(x => x.length).pop();
       if (last) { const w = mainWeight(last), rs = last.filter(s => s.weight === w).map(s => s.reps), hi = Math.max(...rs), all = Math.min(...rs) === hi; return { ex, ext: w, reps: all ? Math.min(20, hi + 1) : hi, why: all ? 'Letztes Mal alles geschafft: 1 mehr' : 'Wie letztes Mal' }; }
       const est = estimate(st, ex, date), own = bw * share(ex);
@@ -473,9 +482,11 @@
     const d = dayPlan(st, date), rec = st.days[date] || {}, sets = st.sets.some(s => s.date === date && !s.warm && !s.old), game = (st.games || []).some(g => g.date === date);
     if (!d) return { ok: sets || game, rest: false, sets };
     if (isRest(d)) return { ok: true, rest: true, sets };
-    if (d.emom) { const n = emomSets(st, date).length + (d.vb && game ? 1 : 0), of = d.emom * d.items.length + (d.vb ? 1 : 0); return { ok: !!rec.fin || n >= of, rest: false, n: Math.min(n, of), of, sets, emom: true }; }
-    const items = dayItems(st, date).filter(i => !i.opt), n = items.filter(i => i.done).length + (d.vb && game ? 1 : 0), of = items.length + (d.vb ? 1 : 0);
-    return { ok: !!rec.fin || (of ? n >= of : sets), rest: false, n, of, sets };
+    const g = d.vb && game ? 1 : 0, es = emomSets(st, date).filter(s => d.em.includes(s.exId)), left = d.em.filter(id => es.filter(s => s.exId === id).length < d.emom).length, em = d.emom ? { em: { ok: !!rec.emf || !left, n: es.length } } : {};
+    // Nur EMOM: Der Ring zählt Minuten. Gemischter Tag: Jede Übung zählt eins.
+    if (d.emom && d.em.length === d.items.length) { const of = d.emom * d.em.length + (d.vb ? 1 : 0), n = (em.em.ok ? d.emom * d.em.length : Math.min(es.length, d.emom * d.em.length - 1)) + g; return { ok: !!rec.fin || n >= of, rest: false, n, of, sets, emom: true, ...em }; }
+    const items = dayItems(st, date).filter(i => !i.opt), n = items.filter(i => i.done).length + g + (d.emom ? em.em.ok ? d.em.length : d.em.length - left : 0), of = items.length + (d.vb ? 1 : 0) + d.em.length;
+    return { ok: !!rec.fin || (of ? n >= of : sets), rest: false, n, of, sets, ...em };
   };
   const proteinGoal = (st, date) => Math.round(bwAt(st, date) * st.settings.proteinPerKg / 5) * 5;
   const goals = (st, date) => {
@@ -572,8 +583,8 @@
     const h = [], by = Object.fromEntries(st.exercises.filter(e => !e.archived).map(e => [e.id, e])), freq = {}, vol = {}, hyper = new Set(), hit = new Set();
     st.plan.forEach((d, i) => d.items.forEach(id => {
       if (!by[id]) return;
-      if (d.emom) { by[id].muscles.forEach(m => hit.add(m)); return; }
-      const e = eff(by[id], d.goal), c = cfg(st, e); e.muscles.forEach(m => hit.add(m));
+      const w = howOf(d, by[id]); if (w === 'emom') { by[id].muscles.forEach(m => hit.add(m)); return; }
+      const e = eff(by[id], w), c = cfg(st, e); e.muscles.forEach(m => hit.add(m));
       if (e.goal === 'jump') return;
       if (e.goal === 'strength') (freq[e.muscles[0]] = freq[e.muscles[0]] || new Set()).add(i);
       if (e.goal === 'strength' || e.goal === 'hyper') { e.muscles.forEach(m => vol[m] = (vol[m] || 0) + c.sets); (e.secondary || []).forEach(m => vol[m] = (vol[m] || 0) + c.sets / 2); }
@@ -732,7 +743,7 @@
     const cleanDay = d => {
       if (!d || typeof d !== 'object') return restDay();
       const pick = a => [...new Set(Array.isArray(a) ? a : [])].filter(i => ids.has(i));
-      return { name: str(d.name, 40), goal: typeof d.goal === 'string' && Object.hasOwn(GOALS, d.goal) && d.goal !== 'jump' ? d.goal : null, items: pick(d.items), vb: !!d.vb, sport: isSport(d.sport) ? d.sport : d.vb ? 'volleyball' : null, opt: pick(d.opt), emom: Number.isInteger(d.emom) ? num(d.emom, 1, 20) : null };
+      return { name: str(d.name, 40), goal: typeof d.goal === 'string' && Object.hasOwn(GOALS, d.goal) && d.goal !== 'jump' ? d.goal : null, items: pick(d.items), vb: !!d.vb, sport: isSport(d.sport) ? d.sport : d.vb ? 'volleyball' : null, opt: pick(d.opt), emom: Number.isInteger(d.emom) ? num(d.emom, 1, 20) : null, ...(d.how && typeof d.how === 'object' ? { how: Object.fromEntries(pick(d.items).filter(i => Object.hasOwn(d.how, i) && typeof d.how[i] === 'string' && (d.how[i] === 'emom' || (Object.hasOwn(GOALS, d.how[i]) && d.how[i] !== 'jump'))).map(i => [i, d.how[i]])) } : {}) };
     };
     if (Array.isArray(raw.plan) && raw.plan.length === 7) o.plan = raw.plan.map(cleanDay);
     /* Essen für eine Portion: p Protein, k Kalorien, c Kohlenhydrate, f Fett, b Ballaststoffe, v Obst und Gemüse, alles in g. m: Frühstück, Mittag, Abend, Snack */
@@ -744,6 +755,7 @@
       if (num(d.pg, 1, 1200)) o.days[k].pg = num(d.pg, 1, 1200);
       if (num(d.sg, 5, 12)) o.days[k].sg = d.sg;
       if (d.foto) o.days[k].foto = true;
+      if (d.emf) o.days[k].emf = true;
       if (Array.isArray(d.food)) { const l = d.food.map(cleanFood).filter(Boolean).slice(0, 60); if (l.length) o.days[k].food = l; }
       if (d.one && typeof d.one === 'object') o.days[k].one = cleanDay(d.one);
     }
@@ -759,13 +771,13 @@
   const packPlan = st => {
     const by = Object.fromEntries(st.exercises.filter(e => !e.archived).map(e => [e.id, e])), ex = [], at = {};
     const n = id => at[id] != null ? at[id] : (at[id] = ex.push({ name: by[id].name, goal: by[id].goal, muscles: by[id].muscles, secondary: by[id].secondary || [], bwPct: by[id].bwPct || 0, lib: by[id].lib || null }) - 1), list = l => (l || []).filter(id => by[id]).map(n);
-    return { days: (st.plan || DAYS.map(restDay)).map(d => ({ name: d.name, goal: d.goal, items: list(d.items), opt: list(d.opt), vb: d.vb, sport: d.sport, emom: d.emom || null })), ex };
+    return { days: (st.plan || DAYS.map(restDay)).map(d => ({ name: d.name, goal: d.goal, items: list(d.items), opt: list(d.opt), vb: d.vb, sport: d.sport, emom: d.emom || null, ...(d.how ? { how: Object.fromEntries(d.items.filter(id => by[id] && d.how[id]).map(id => [n(id), d.how[id]])) } : {}) })), ex };
   };
   // Fremde Daten laufen durch dieselbe Prüfung wie eine Sicherung.
   const readPlan = raw => {
     const ids = l => (Array.isArray(l) ? l : []).filter(Number.isInteger).map(i => 'p' + i), pick = e => ({ name: e.name, goal: e.goal, muscles: e.muscles, secondary: e.secondary, bwPct: e.bwPct, lib: e.lib });
     if (!raw || !Array.isArray(raw.ex) || !Array.isArray(raw.days) || raw.days.length !== 7) return null;
-    const s = clean({ app: 'gymmie', version: 3, sets: [], exercises: raw.ex.slice(0, 100).map((e, i) => e && typeof e === 'object' ? { ...pick(e), id: 'p' + i } : null), plan: raw.days.map(d => d && typeof d === 'object' ? { ...d, items: ids(d.items), opt: ids(d.opt) } : null) }).state;
+    const s = clean({ app: 'gymmie', version: 3, sets: [], exercises: raw.ex.slice(0, 100).map((e, i) => e && typeof e === 'object' ? { ...pick(e), id: 'p' + i } : null), plan: raw.days.map(d => d && typeof d === 'object' ? { ...d, items: ids(d.items), opt: ids(d.opt), how: d.how && typeof d.how === 'object' ? Object.fromEntries(Object.entries(d.how).map(([k, v]) => ['p' + k, v])) : null } : null) }).state;
     return { ex: s.exercises, days: s.plan };
   };
   /* Übernimmt die gewählten Tage. Vorhandene Übungen (gleiche Vorlage oder gleicher Name) werden wiederverwendet, make baut eine neue. */
@@ -775,7 +787,7 @@
     const id = p => { if (map[p]) return map[p]; const e = got.ex.find(x => x.id === p); let x = find(e); if (x) x.archived = false; else { x = make(e); st.exercises.push(x); added++; } return map[p] = x.id; };
     const sports = days.map(i => got.days[i].sport).filter(Boolean); if (sports.length) setSports(st, [...sportsOf(st), ...sports]);
     if (!st.plan) st.plan = DAYS.map(restDay);
-    for (const i of days) { const d = got.days[i]; st.plan[i] = { ...d, items: [...new Set(d.items.map(id))], opt: [...new Set(d.opt.map(id))] }; }
+    for (const i of days) { const d = got.days[i]; st.plan[i] = { ...d, items: [...new Set(d.items.map(id))], opt: [...new Set(d.opt.map(id))], ...(d.how ? { how: Object.fromEntries(Object.entries(d.how).map(([k, v]) => [id(k), v])) } : {}) }; }
     return added;
   };
   const merge = (a, b) => {
@@ -795,7 +807,7 @@
     return o;
   };
 
-  const L = { KCAL, AIMS, energy, kcalPlan, kcalCheck, recall, packPlan, readPlan, takePlan, proteinDay, proteinMonth, sleepDay, sleepMonth, SPORTS, gameSport, sportsOf, setSports, DAYS, wd, eff, goalOf, restDay, isRest, full, dayPlan, dayItems, emomItems, isBody, emomSets, trainState, proteinGoal, goals, okList, sync, dayStreak, planHints, GOALS, REP_LIMITS, MUSCLES, HELP, WEEK_SETS, WEEK_DAYS, RANKS, RP, isQuality, dstr, pdate, addDays, diffDays, weekStart, isDate, factor, maxReps, bwAt, share, setLoad, setE1, setsOf, sessionsOf, estimate, cfg, plan, status, queue, weekMuscles, weekSets, series, stalled, points, WP, weekScore, trained, settle, rankOf, streak, exRank, uid, blank, clean, merge, nf, kgx, jumpCap, contactsOn, rnd };
+  const L = { KCAL, AIMS, energy, kcalPlan, kcalCheck, recall, packPlan, readPlan, takePlan, proteinDay, proteinMonth, sleepDay, sleepMonth, SPORTS, gameSport, sportsOf, setSports, DAYS, wd, eff, goalOf, restDay, isRest, full, dayPlan, fixDay, howOf, dayItems, emomItems, isBody, emomSets, trainState, proteinGoal, goals, okList, sync, dayStreak, planHints, GOALS, REP_LIMITS, MUSCLES, HELP, WEEK_SETS, WEEK_DAYS, RANKS, RP, isQuality, dstr, pdate, addDays, diffDays, weekStart, isDate, factor, maxReps, bwAt, share, setLoad, setE1, setsOf, sessionsOf, estimate, cfg, plan, status, queue, weekMuscles, weekSets, series, stalled, points, WP, weekScore, trained, settle, rankOf, streak, exRank, uid, blank, clean, merge, nf, kgx, jumpCap, contactsOn, rnd };
   root.L = L;
   if (typeof module !== 'undefined' && module.exports) module.exports = L;
 })(typeof window !== 'undefined' ? window : globalThis);
