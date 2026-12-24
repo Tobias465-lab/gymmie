@@ -841,7 +841,7 @@
     toast(n + (n === 1 ? ' Satz' : ' Sätze') + ' übernommen' + (skip ? ', ' + skip + ' schon eingetragen' : ''), 'Rückgängig', () => { st = JSON.parse(old); commit('Notizen sind wieder weg'); });
     return true;
   } }).actions);
-  food = Food.create({ $, esc, nf, head, row, menu, fold, openSheet, closeSheet, toast, parse, r1, sheet, dayToggle, calendar, gdate, setDay, protSheet, basics: D.FOODS, uid: L.uid, save, state: () => st, energy: L.energy, KCAL: L.KCAL, days: () => st.plan ? st.plan.filter(d => d.items.length || d.vb).length : 0, profile: () => { render(); profView('goals'); }, goal: d => L.proteinDay(st, d, today()).goal, today, go: d => { ui.gd = L.diffDays(d, today()); protSheet(); }, sync: () => { L.sync(st, today()); save(); render(); }, L, kg: d => L.bwAt(st, d) });
+  food = Food.create({ ai: social && { api: social.api, on: social.on, account: () => A.tab('freunde') }, $, esc, nf, head, row, menu, fold, openSheet, closeSheet, toast, parse, r1, sheet, dayToggle, calendar, gdate, setDay, protSheet, basics: D.FOODS, uid: L.uid, save, state: () => st, energy: L.energy, KCAL: L.KCAL, days: () => st.plan ? st.plan.filter(d => d.items.length || d.vb).length : 0, profile: () => { render(); profView('goals'); }, goal: d => L.proteinDay(st, d, today()).goal, today, go: d => { ui.gd = L.diffDays(d, today()); protSheet(); }, sync: () => { L.sync(st, today()); save(); render(); }, L, kg: d => L.bwAt(st, d) });
   Object.assign(A, food.actions);
   theme(); render();
   if (broken) toast('Dieser Browser erlaubt kein Speichern. Öffne Gymmie nicht im privaten Modus.');

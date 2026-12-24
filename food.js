@@ -1,5 +1,5 @@
 /* Essen: Tagesansicht, Mahlzeiten, Lebensmittel suchen und Barcodes lesen. Produktdaten: Open Food Facts (ODbL), direkt vom Handy abgefragt.
-   Gesendet wird nur das Suchwort oder die Nummer. Einfache Lebensmittel stehen in data.js und lebensmittel.js, rund 15.000 Marken in marken.js. Die gehen auch offline. */
+   Gesendet wird nur das Suchwort oder die Nummer. „Gekochtes schätzen“ schickt Foto und Text an die KI bei Cloudflare (server/worker.js, meal). Einfache Lebensmittel stehen in data.js und lebensmittel.js, rund 15.000 Marken in marken.js. Die gehen auch offline. */
 (function () {
   'use strict';
   const API = 'https://world.openfoodfacts.org/api/v2/product/', SEARCH = 'https://search.openfoodfacts.org/search';
@@ -143,6 +143,25 @@
       if (deep && /\s(und|mit|plus)\s/i.test(part) && !(l.length && full(l[0], a.q))) return part.split(/\s(?:und|mit|plus)\s/i).forEach(p => add(p, false));
       out.push({ text: a.q, list: l.slice(0, 8), pick: 0, a, g: l.length ? grams(a, l[0]) : null }); };
     text.replace(/(\d),(\d)/g, '$1.$2').split(/[\n,;+]+/).forEach(p => add(' ' + p.trim() + ' ', true)); return out.slice(0, 20);
+  };
+
+  /* ---------- Schätzung der KI ----------
+     Zeilen „Speise | Gramm | kcal | Protein | Kohlenhydrate | Fett | Ballaststoffe | x“, Werte je 100 g. Steht die Speise in der Nährwerttabelle und passen die Werte
+     ungefähr zusammen, zählt die Tabelle. Sonst bleibt der Wert der KI vorne, und die Tabelle steht zur Auswahl. */
+  const readKi = (lines, find) => {
+    const L = (Array.isArray(lines) ? lines : []).filter(l => typeof l === 'string'), head = L.find(l => l[0] === '#');
+    const parts = L.filter(l => l[0] !== '#').slice(0, 8).map(l => {
+      const x = l.split('|').map(s => s.trim()), name = text(x[0], 45), [g, k, p, c, f, b] = x.slice(1, 7).map(s => num(s.replace(',', '.'), 0, 5000));
+      if (!name || !g || [k, p, c, f, b].some(v => v == null) || p + c + f > 105 || k > 910) return null;
+      // Kalorien müssen zu den Nährstoffen passen. Alkohol hat eigene Kalorien.
+      const sum = p * 4 + c * 4 + f * 9, kc = /wein|bier|sekt|schnaps|likör|spritz|radler|cocktail/i.test(name) || Math.abs(k - sum) <= Math.max(30, sum * .25) ? k : Math.round(sum);
+      const ki = { name, brand: 'KI-Schätzung', p, k: kc, c, f, b, veg: /x/i.test(x[7] || ''), serv: null, unit: '', pack: null, shops: [] };
+      const near = closest(find(name), name).filter(t => t.k != null && (/roh|getrocknet|pulver/i.test(name) || !/\b(roh|getrocknet)\b|pulver/i.test(t.name)));
+      const hit = near.find(t => { const m = fit(t, name); return m.low >= 3 && m.n <= 2 && Math.abs(t.k - kc) <= Math.max(40, kc * .35) && Math.abs(t.p - p) <= Math.max(5, p * .4); });
+      const g1 = Math.min(5000, Math.round(g)); if (!g1) return null;
+      return { text: name, list: hit ? [hit, ki, ...near.filter(t => t !== hit).slice(0, 5)] : [ki, ...near.slice(0, 6)], pick: 0, a: { g: g1 }, g: g1, ki: true };
+    }).filter(Boolean);
+    return { title: head ? text(head.slice(1), 45) : '', parts };
   };
 
   /* ---------- Woche ----------
@@ -322,6 +341,7 @@
           <p class="sum"><b>Zusammen</b> ${vals(t)}</p>${slot === 's' ? '' : `<div class="checks">${checks(l)}</div>`}` : `<p class="mute">${slot === 's' ? 'Obst, Nüsse oder Topfen sind gute Snacks.' : 'Der Teller: eine Hälfte Gemüse oder Obst, ein Viertel Beilage, am besten Vollkorn oder Erdäpfel, ein Viertel Eiweiß.'}</p>`}</div>
         <div class="btns" style="margin-top:14px"><button class="btn" data-a="fopen">Suchen</button><button class="btn" data-a="fscan">Barcode scannen</button></div>
         <div class="btns" style="margin-top:10px"><button class="btn" data-a="ftext">Mehreres eintippen</button><button class="btn" data-a="fnew">Selbst eintragen</button></div>
+        ${app.ai ? '<button class="btn again" style="margin-top:10px" data-a="fai"><span>Gekochtes schätzen<span class="small mute" style="display:block">Mit KI, aus einem Foto oder kurzen Text</span></span></button>' : ''}
         ${again.length ? `<button class="btn again" style="margin-top:10px" data-a="fagain"><span>Wie am Tag davor<span class="small mute" style="display:block">${esc(again.map(f => baseName(f.name)).join(', '))}</span></span></button>` : ''}
         ${st.foods.length ? `<h3 class="sec">Deine Mahlzeiten</h3><div class="menu">${st.foods.map(f => plusRow('fadd', f.id, f, true)).join('')}</div>` : ''}
         ${recent.length ? `<h3 class="sec">Isst du öfter</h3><div class="menu">${recent.map((f, i) => plusRow('frec', i, f)).join('')}</div>` : ''}
@@ -371,9 +391,63 @@
     const textSum = () => { const l = good().map(x => portionOf(x.list[x.pick], x.g)), o = $('#ft-sum'); if (o) o.innerHTML = l.length ? '<b>Zusammen</b> ' + vals(total(l)) : ''; parts.forEach((x, i) => { const e = $('#ft-v' + i); if (e) e.textContent = x.g ? vals(portionOf(x.list[x.pick], x.g)) : 'Menge fehlt'; }); };
     function textCheck() {
       const pos = $('#ft-sum') ? sheet.scrollTop : 0;
-      openSheet(head('Passt das so?', ['ftext']) + parts.map((x, i) => `<div class="card tx"><div class="txh"><b class="grow">${esc(x.text)}</b><button class="ic_" data-a="ftdel" data-v="${i}" aria-label="${esc(x.text)} weglassen">×</button></div>${x.list.length ? `<div class="txr"><select class="in" id="ft-s${i}" data-ft="${i}" aria-label="Lebensmittel für ${esc(x.text)}">${x.list.map((f, j) => `<option value="${j}" ${j === x.pick ? 'selected' : ''}>${esc(label(f) + (f.brand && !words(label(f)).some(w => words(f.brand).includes(w)) ? ' · ' + f.brand : ''))}</option>`).join('')}</select><label><input class="in" id="ft-g${i}" data-fg="${i}" inputmode="decimal" autocomplete="off" value="${nf(x.g)}" aria-label="Menge in g"><span>g</span></label></div><p class="small mute" id="ft-v${i}" style="margin-top:6px"></p>` : '<p class="small mute">Dazu ist nichts gespeichert. Such danach im Internet oder trag es selbst ein.</p><button class="txt" data-a="ftseek" data-v="' + i + '">Suchen</button>'}</div>`).join('') +
+      openSheet(head('Passt das so?', ['ftext']) + partCards() +
         `<p class="sum" id="ft-sum"></p><p class="err" id="ft-err" role="alert" hidden></p><button class="btn pri" style="margin-top:12px" data-a="ftok">Alles eintragen</button>`);
       textSum(); sheet.scrollTop = pos;
+    }
+    const partCards = () => parts.map((x, i) => `<div class="card tx"><div class="txh"><b class="grow">${esc(x.text)}</b><button class="ic_" data-a="ftdel" data-v="${i}" aria-label="${esc(x.text)} weglassen">×</button></div>${x.list.length ? `<div class="txr"><select class="in" id="ft-s${i}" data-ft="${i}" aria-label="Lebensmittel für ${esc(x.text)}">${x.list.map((f, j) => `<option value="${j}" ${j === x.pick ? 'selected' : ''}>${esc(label(f) + (f.brand && !words(label(f)).some(w => words(f.brand).includes(w)) ? ' · ' + f.brand : ''))}</option>`).join('')}</select><label><input class="in" id="ft-g${i}" data-fg="${i}" inputmode="decimal" autocomplete="off" value="${nf(x.g)}" aria-label="Menge in g"><span>g</span></label></div><p class="small mute" id="ft-v${i}" style="margin-top:6px"></p>` : '<p class="small mute">Dazu ist nichts gespeichert. Such danach im Internet oder trag es selbst ein.</p><button class="txt" data-a="ftseek" data-v="' + i + '">Suchen</button>'}</div>`).join('');
+
+    /* ---------- Gekochtes mit KI schätzen ---------- */
+    let ai = { text: '', img: null, title: '', keep: true };
+    const aiErr = t => { const e = $('#ai-err'); if (e) { e.textContent = t; e.hidden = false; } };
+    function aiSheet() {
+      run++; parts = []; from = 'fai';
+      if (!app.ai.on()) return openSheet(head('Gekochtes schätzen', ['fback']) + '<p>Mach ein Foto vom Teller oder schreib kurz, was es war. Eine KI schlägt Speisen und Mengen vor, und du besserst aus, was nicht stimmt.</p><p style="margin-top:10px">Dafür brauchst du ein Konto, weil die KI nur ein begrenztes Gratis-Kontingent für alle hat.</p><button class="btn pri" style="margin-top:16px" data-a="faitab">Konto anlegen oder anmelden</button>');
+      loadBig();
+      openSheet(head('Gekochtes schätzen', ['fback']) + `${ai.img ? `<img class="photo" src="data:image/jpeg;base64,${ai.img}" alt="Dein Foto vom Essen">` : ''}
+        <div class="btns" ${ai.img ? 'style="margin-top:10px"' : ''}><label class="btn filebtn">${ai.img ? 'Anderes Foto' : 'Foto vom Teller'}<input type="file" id="ai-f" accept="image/*"></label>${ai.img ? '<button class="btn" data-a="fainoimg">Foto weglassen</button>' : ''}</div>
+        <label class="f"><span>${ai.img ? 'Was ist es? (hilft der KI)' : 'Oder kurz beschreiben'}</span><textarea id="ai-t" rows="3" maxlength="300" placeholder="Mamas Gulasch mit 2 Semmelknödeln, großer Teller">${esc(ai.text)}</textarea></label>
+        <p class="small mute" style="margin-top:8px">Am besten beides. Schreib dazu, was man nicht sieht, zum Beispiel viel Butter oder Nachschlag.</p>
+        <p class="err" id="ai-err" role="alert" hidden></p><button class="btn pri" style="margin-top:12px" data-a="faigo">Schätzen</button>
+        <p class="small mute" style="margin-top:12px">Foto und Text gehen zum Auswerten kurz an eine KI bei Cloudflare. Gymmie speichert sie dort nicht, und deine Freunde sehen sie nicht.</p>`);
+    }
+    /* Neu gezeichnet: kleiner und ohne Standortdaten */
+    async function aiPhoto(file) {
+      const me = ++run, url = URL.createObjectURL(file);
+      try {
+        const i = new Image(); i.src = url; await i.decode(); if (me !== run || !$('#ai-t')) return;
+        const k = Math.min(1, 1024 / Math.max(i.naturalWidth, i.naturalHeight)), c = document.createElement('canvas'), x = c.getContext('2d'); c.width = Math.max(1, Math.round(i.naturalWidth * k)); c.height = Math.max(1, Math.round(i.naturalHeight * k));
+        x.fillStyle = '#fff'; x.fillRect(0, 0, c.width, c.height); x.drawImage(i, 0, 0, c.width, c.height);
+        let q = .8, d = c.toDataURL('image/jpeg', q); while (d.length > 290000 && q > .25) d = c.toDataURL('image/jpeg', q -= .1);
+        ai.img = d.split(',')[1]; aiSheet();
+      } catch (e) { if (me === run) aiErr('Dieses Bild lässt sich nicht öffnen. Nimm ein anderes.'); }
+      finally { URL.revokeObjectURL(url); }
+    }
+    async function aiGo() {
+      const b = $('[data-a=faigo]'); if (!b || b.disabled) return; ai.text = $('#ai-t').value;
+      if (!ai.img && ai.text.trim().length < 3) return aiErr('Mach ein Foto oder schreib, was du gegessen hast.');
+      const me = ++run; b.disabled = true; b.textContent = 'KI schätzt …'; $('#ai-err').hidden = true;
+      try {
+        const [r] = await Promise.all([app.ai.api('meal', { text: ai.text, ...(ai.img ? { img: ai.img } : {}) }), loadBig()]); if (me !== run || !$('#ai-t')) return;
+        const x = readKi(r.lines, n => basics(app.basics, n, big)); if (!x.parts.length) throw new Error('Damit kann die KI nichts anfangen. Beschreib das Essen etwas genauer.');
+        parts = x.parts; ai.title = x.title || parts[0].text; ai.keep = true; aiCheck();
+      } catch (e) { if (me === run && $('#ai-t')) { b.disabled = false; b.textContent = 'Schätzen'; aiErr(e.message); } }
+    }
+    function aiCheck() {
+      const pos = $('#ft-sum') ? sheet.scrollTop : 0;
+      openSheet(head('Passt das so?', ['fai']) + `<p class="small mute" style="margin-bottom:10px">Das ist eine Schätzung. Prüf vor allem die Gramm, da liegt die KI am öftesten daneben.</p>` + partCards() +
+        `<div class="btns" style="margin-top:10px"><button class="btn" data-a="faix" data-v="0.8">Alles etwas weniger</button><button class="btn" data-a="faix" data-v="1.25">Alles etwas mehr</button></div>
+        <p class="sum" id="ft-sum"></p><label class="f"><span>Name</span><input id="ai-n" maxlength="45" autocomplete="off" value="${esc(ai.title)}"></label><label class="check"><input type="checkbox" id="ai-k" ${ai.keep ? 'checked' : ''}>In „Deine Mahlzeiten“ merken, fürs nächste Mal</label>
+        <p class="err" id="ft-err" role="alert" hidden></p><button class="btn pri" style="margin-top:12px" data-a="faiok">Eintragen</button>`);
+      textSum(); sheet.scrollTop = pos;
+    }
+    /* Ein Gericht, ein Eintrag: So lässt sich später die Menge für das Ganze ändern. */
+    function aiSave() {
+      const bad = t => { $('#ft-err').textContent = t; $('#ft-err').hidden = false; }; if (parts.some(x => !x.g)) return bad('Bei einem Eintrag fehlt die Menge.');
+      const title = ai.title.trim(), t = total(parts.map(x => portionOf(x.list[x.pick], x.g))), g = r1(parts.reduce((a, x) => a + x.g, 0)); if (!title) return bad('Gib dem Gericht einen Namen.');
+      if (t.p > 300 || t.k > 5000 || g > 5000) return bad('Das ist sehr viel auf einmal. Prüf die Gramm.');
+      const o = { name: title + ', ' + nf(g) + ' g', g, p: t.p, k: Math.round(t.k), v: t.v }; for (const k of ['c', 'f', 'b']) if (!t.miss[k]) o[k] = t[k];
+      if (ai.keep) keep(o); ai = { text: '', img: null, title: '', keep: true }; parts = []; run++; eat(o);
     }
     const HINT = per => per ? 'Gymmie rechnet die Werte auf deine Menge um.' + (fd && fd.code ? ' Mit „merken“ kennt der Scanner das Produkt beim nächsten Mal.' : '') : 'Die Werte gelten für die ganze Portion, nicht je 100 g.';
     /* only: nur merken, nicht noch einmal eintragen */
@@ -540,15 +614,16 @@
       } catch (e) { off(); say(e.name === 'NotAllowedError' ? 'Gymmie darf die Kamera nicht benutzen. Erlaub sie in den Einstellungen deines Handys oder Browsers.' : 'Die Kamera ist gerade nicht verfügbar. Du kannst die Nummer eintippen.'); }
     }
     document.addEventListener('submit', e => { if (e.target.id === 'fs-form') { e.preventDefault(); search(); } });
-    document.addEventListener('input', e => { if (e.target.id === 'fs-q') { q = e.target.value; more = moreM = false; run++; busy = false; hits = null; msg = ''; results(); } if (e.target.id === 'fe-g') entShow(); if (e.target.id === 'ft-t') draft = e.target.value; if (e.target.dataset.fg) { parts[+e.target.dataset.fg].g = readG('#' + e.target.id); textSum(); } if (e.target.id === 'fp-g') show(); if (/^kc-[aspdh]$/.test(e.target.id)) estimate(); });
-    document.addEventListener('change', e => { if (e.target.dataset.ft) { const x = parts[+e.target.dataset.ft]; x.pick = +e.target.value; x.g = grams(x.a, x.list[x.pick]); $('#ft-g' + e.target.dataset.ft).value = nf(x.g); textSum(); } if (e.target.id === 'f-per') { $('#f-gw').hidden = !e.target.checked; $('#f-hint').textContent = HINT(e.target.checked); } });
+    document.addEventListener('input', e => { if (e.target.id === 'fs-q') { q = e.target.value; more = moreM = false; run++; busy = false; hits = null; msg = ''; results(); } if (e.target.id === 'fe-g') entShow(); if (e.target.id === 'ft-t') draft = e.target.value; if (e.target.id === 'ai-t') ai.text = e.target.value; if (e.target.id === 'ai-n') ai.title = e.target.value; if (e.target.dataset.fg) { const x = parts[+e.target.dataset.fg]; x.g = readG('#' + e.target.id); if (x.ki && x.g) x.a.g = x.g; textSum(); } if (e.target.id === 'fp-g') show(); if (/^kc-[aspdh]$/.test(e.target.id)) estimate(); });
+    document.addEventListener('change', e => { if (e.target.id === 'ai-f' && e.target.files[0]) aiPhoto(e.target.files[0]); if (e.target.id === 'ai-k') ai.keep = e.target.checked; if (e.target.dataset.ft) { const x = parts[+e.target.dataset.ft]; x.pick = +e.target.value; x.g = grams(x.a, x.list[x.pick]); $('#ft-g' + e.target.dataset.ft).value = nf(x.g); textSum(); } if (e.target.id === 'f-per') { $('#f-gw').hidden = !e.target.checked; $('#f-hint').textContent = HINT(e.target.checked); } });
     return { day: daySheet, actions: {
       fweek: () => { wday = null; weekSheet(); }, fwk: v => { wkey = v; weekSheet(); }, fwd: v => { wday = wday === v ? null : v; weekSheet(); },
       fsug: v => { const f = sugg[+v]; if (!f) return; const h = new Date().getHours(); slot = h < 10 ? 'f' : h >= 11 && h < 14 ? 'm' : h >= 17 && h < 21 ? 'a' : 's'; const n = SLOT[slot]; eatAll([f]); if (!sheet.querySelector('.party')) toast('Bei ' + n + ' eingetragen'); },
       fent: v => entSheet(+v), fentx: v => { ent.x = +v; if (ent.f.g) $('#fe-g').value = nf(r1(ent.f.g * v)); entShow(); }, fentm: v => { ent.m = v; entShow(); }, fentok: entSave,
       fagain: () => { const l = ((app.state().days[app.L.addDays(gdate(), -1)] || {}).food || []).filter(f => slotOf(f) === slot); if (l.length) eatAll(l); },
-      ftext: textSheet, ftread: textRead, ftdel: v => { parts.splice(+v, 1); parts.length ? textCheck() : textSheet(); }, ftseek: v => { q = parts[+v].text; hits = null; msg = note = ''; more = moreM = false; searchSheet(); search(); },
+      ftext: textSheet, ftread: textRead, ftdel: v => { const ki = parts[+v].ki; parts.splice(+v, 1); ki ? (parts.length ? aiCheck() : aiSheet()) : parts.length ? textCheck() : textSheet(); }, ftseek: v => { q = parts[+v].text; hits = null; msg = note = ''; more = moreM = false; searchSheet(); search(); },
       ftok: () => { const l = good().map(x => portionOf(x.list[x.pick], x.g)), bad = t => { $('#ft-err').textContent = t; $('#ft-err').hidden = false; }; if (!l.length) return bad('Hier ist noch nichts zum Eintragen.'); if (parts.some(x => x.list.length && !x.g)) return bad('Bei einem Eintrag fehlt die Menge.'); if (l.some(f => f.p > 300 || f.k > 5000)) return bad('Eine Menge ist sehr groß. Prüf die Gramm.'); draft = ''; parts = []; run++; eatAll(l); },
+      fai: aiSheet, faigo: aiGo, faiok: aiSave, faitab: () => { closeSheet(); app.ai.account(); }, fainoimg: () => { ai.img = null; aiSheet(); }, faix: v => { for (const x of parts) if (x.g) x.a.g = x.g = Math.min(5000, Math.max(1, Math.round(x.g * v))); aiCheck(); },
       fown1: v => { const f = ownL[+v]; if (f) { run++; eat(f); } }, fnet: () => search(), fcode: v => foodSheet({ name: '', p: null, k: null, code: v }),
       fmorem: () => { const y = sheet.scrollTop; moreM = true; results(); sheet.scrollTop = y; },
       kcal: v => { fromProfile = v === 'profil'; kcalSheet(); }, kback: () => kcalBack(), ksave: kcalSave, koff: () => { Object.assign(set(), { kcalGoal: null, kcalAt: null, kcalLow: null }); save(); kcalBack(); }, kuse: () => { if (plan && plan.kcal) store(plan.kcal, plan.low, protFor(plan.p)); },
@@ -571,5 +646,5 @@
       }
     } };
   }
-  window.Food = { create, product, shopsOf, splitShop, shopQuery, basics, table, brandTable, brands, brandFirst, label, amount, readMeal, week, rank, isCode, total, plate, tip };
+  window.Food = { create, product, shopsOf, splitShop, shopQuery, basics, table, brandTable, brands, brandFirst, label, amount, readMeal, readKi, week, rank, isCode, total, plate, tip };
 })();

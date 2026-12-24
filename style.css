@@ -219,3 +219,4 @@ dialog .big small{color:inherit}
 .share>div+div{margin-top:12px}.share p{display:flex;gap:10px;align-items:baseline}.share p b{flex:none}.share .grow{flex:1;min-width:0}
 .tx+.tx{margin-top:8px}.txh{display:flex;align-items:center;gap:8px}.txh .grow{flex:1;min-width:0}.txr{display:grid;grid-template-columns:1fr 104px;gap:8px;margin-top:4px}.txr select{width:100%;min-width:0;text-overflow:ellipsis}.txr label{display:flex;align-items:center;gap:6px}.txr input{min-width:0;width:100%}
 .chips.quad{display:grid;grid-template-columns:1fr 1fr}.again{text-align:left}.fits{margin:0 0 14px}.fits>p{margin:0 2px 8px}
+.filebtn{position:relative;cursor:pointer}.filebtn input{position:absolute;inset:0;width:100%;height:100%;min-height:0;opacity:0;cursor:pointer}.filebtn:focus-within{outline:3px solid var(--link)}
