@@ -69,13 +69,14 @@
   /* ---------- Pausen-Timer ---------- */
   /* from: Beginn der Pause, end: empfohlenes Ende, go: „Satz starten“ getippt. Es zählt immer die Uhrzeit, deshalb stimmt die Pause auch nach Sperren oder Neuladen. */
   const TK = KEY + '.timer', mmss = s => Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0');
+  const melder = Melder.create({ key: KEY + '.push' });
   let timer = null, lock = null, audio = null;
   try { timer = JSON.parse(localStorage.getItem(TK)); if (timer && !(timer.from > 0 && timer.from <= Date.now() && timer.end > 0 && Date.now() - timer.from < 36e5)) timer = null; } catch (e) { timer = null; }
   const keepTimer = () => { try { timer ? localStorage.setItem(TK, JSON.stringify(timer)) : localStorage.removeItem(TK); } catch (e) {} };
   const resting = () => !!timer && !timer.go;
   const hideTimer = () => { $('#timer').hidden = true; const b = $('#t-btn'); if (b) b.hidden = false; if (lock) { lock.release().catch(() => {}); lock = null; } };
-  const startTimer = sec => { timer = { from: Date.now(), end: Date.now() + sec * 1000, rang: false, go: null }; keepTimer(); tick(); wake(); };
-  const stopTimer = () => { timer = null; keepTimer(); hideTimer(); };
+  const startTimer = sec => { timer = { from: Date.now(), end: Date.now() + sec * 1000, rang: false, go: null }; keepTimer(); melder.set(timer.end); melder.clear(); tick(); wake(); };
+  const stopTimer = () => { timer = null; keepTimer(); melder.set(null); hideTimer(); };
   const unlockAudio = () => { if (st.settings.sound && !audio) try { audio = new (window.AudioContext || window.webkitAudioContext)(); } catch (_) {} if (audio && audio.state === 'suspended') audio.resume(); };
   const beep = () => {
     if (navigator.vibrate) navigator.vibrate([200, 100, 200]);
@@ -85,6 +86,7 @@
   function tick() {
     const el = $('#timer'), now = Date.now(); if (!resting()) return;
     const left = Math.ceil((timer.end - now) / 1000), gone = Math.floor((now - timer.from) / 1000);
+    if (left <= 3 && left > 0 && !document.hidden) melder.set(null); // Gymmie ist offen und meldet sich selbst
     if (left <= 0 && !timer.rang) { timer.rang = true; keepTimer(); if (left > -5) beep(); }
     if (left < -600) return stopTimer();
     if (el.hidden || !el.firstChild) { el.innerHTML = '<div><b></b><span></span></div><button data-a="t+">+30 s</button><button class="go" data-a="tgo">Satz starten</button><i></i>'; el.hidden = false; const b = $('#t-btn'); if (b) b.hidden = true; }
@@ -93,7 +95,7 @@
     el.querySelector('i').style.width = Math.min(100, (now - timer.from) / (timer.end - timer.from) * 100) + '%';
   }
   setInterval(() => { tick(); emTick(); }, 250);
-  document.addEventListener('visibilitychange', () => { if (document.hidden) { emSave(); return; } if (em || resting()) wake(); tick(); if (ui.day !== today()) { ui.day = today(); ui.form = null; ui.work = false; render(); } });
+  document.addEventListener('visibilitychange', () => { if (document.hidden) { emSave(); if (resting() && timer.end > Date.now()) melder.set(timer.end); return; } melder.clear(); if (em || resting()) wake(); tick(); if (ui.day !== today()) { ui.day = today(); ui.form = null; ui.work = false; render(); } });
 
   /* ---------- Bausteine ---------- */
   const mine = () => L.sportsOf(st);
@@ -124,11 +126,14 @@
     const t = today(), g = L.goals(st, t), S = L.dayStreak(st, t), pts = L.points(st), rk = L.rankOf(pts.total), d = L.dayPlan(st, t), a = L.weekStart(t);
     const top = `<header class="top"><div class="grow"><p class="mute">${L.pdate(t).toLocaleDateString('de-DE', { day: 'numeric', month: 'long' })}${L.isNight(new Date()) ? ', neuer Tag ab 6 Uhr' : ''}</p><h1>${L.DAYS[L.wd(t)]}</h1></div>
       <button class="pill ${S.todayDone ? 'hot' : ''}" data-a="streak" aria-label="Tagesserie: ${S.n}">${FLAME}<b>${S.n}</b></button><button data-a="ranks" aria-label="Rang ${rk.name}"><img src="${rankImg(rk.i)}" alt="" width="46" height="46"></button></header>`;
-    const strip = `<div class="week">${[0, 1, 2, 3, 4, 5, 6].map(i => { const x = L.addDays(a, i), rec = st.days[x], ok = x === t ? S.todayDone : L.full(rec && rec.ok), p = L.dayPlan(st, x); const state = ok ? 'full' : S.used[x] ? 'joker' : ''; const lab = !p ? '' : L.isRest(p) ? 'Ruhe' : dayName(p);
-      return `<button data-a="wday" data-v="${i}" class="${state} ${x === t ? 'now' : ''}" aria-label="${L.DAYS[i]}: ${esc(lab || 'kein Plan')}${ok ? ', alle Ziele geschafft' : S.used[x] ? ', Joker eingesetzt' : ''}"><span>${L.DAYS[i].slice(0, 2)}</span><i>${ok ? '✓' : S.used[x] ? 'J' : L.pdate(x).getDate()}</i></button>`; }).join('')}</div>`;
+    const strip = `<div class="week">${[0, 1, 2, 3, 4, 5, 6].map(i => { const x = L.addDays(a, i), rec = st.days[x], ok = x === t ? S.todayDone : L.full(rec && rec.ok), p = L.dayPlan(st, x); const state = ok ? 'full' : S.used[x] || S.off[x] ? 'joker' : ''; const lab = !p ? '' : L.isRest(p) ? 'Ruhe' : dayName(p);
+      return `<button data-a="wday" data-v="${i}" class="${state} ${x === t ? 'now' : ''}" aria-label="${L.DAYS[i]}: ${esc(lab || 'kein Plan')}${ok ? ', alle Ziele geschafft' : S.used[x] ? ', Joker eingesetzt' : S.off[x] ? ', Serie pausiert' : ''}"><span>${L.DAYS[i].slice(0, 2)}</span><i>${ok ? '✓' : S.used[x] ? 'J' : S.off[x] ? 'P' : L.pdate(x).getDate()}</i></button>`; }).join('')}</div>`;
     const tr = g.train, rings = `<div class="goals">${ring(tr.ok ? 1 : tr.of ? tr.n / tr.of : 0, tr.ok, ICON.dumb, 'Training', tr.rest ? 'Ruhetag' : tr.ok ? 'Geschafft' : tr.of ? tr.n + '/' + tr.of + (tr.emom ? ' Minuten' : tr.flow ? tr.of === 1 ? ' Satz' : ' Sätze' : tr.of === 1 ? ' Übung' : ' Übungen') : 'Offen', 'gtrain')}${ring((g.sleep.v || 0) / g.sleep.goal, g.sleep.ok, ICON.moon, 'Schlaf', g.sleep.v == null ? 'Eintragen' : nf(g.sleep.v) + ' von ' + nf(g.sleep.goal) + ' h', 'gsleep')}${ring((g.protein.v || 0) / g.protein.goal, g.protein.ok, ICON.food, 'Protein', (g.protein.v == null ? 0 : nf(g.protein.v)) + ' von ' + g.protein.goal + ' g', 'gprot')}</div>`;
-    return top + moveHint() + strip + rings + todayCard(d, tr, t) + (cloud && cloud.card() || backupHint());
+    return top + moveHint() + strip + breakCard() + rings + todayCard(d, tr, t) + (cloud && cloud.card() || backupHint());
   }
+  /* Serie pausieren bei Krankheit oder Urlaub */
+  const breakCard = () => { const b = L.onBreak(st, today()); return b ? `<div class="card row" style="margin:14px 0 16px;justify-content:space-between"><span class="grow"><b>Serie pausiert</b><span class="small mute" style="display:block">seit ${dshort(b.from)}</span></span><button class="btn" style="width:auto" data-a="brkend">Pause beenden</button></div>` : ''; };
+  const breakSheet = () => openSheet(head('Serie pausieren', ['streak']) + `<div class="stack"><p>Bist du krank oder im Urlaub? Solange die Pause läuft, verlierst du deine Serie nicht und brauchst keinen Joker.</p><p class="mute">Schaffst du an einem Tag trotzdem alle 3 Ziele, zählt er mit. Die Pause läuft, bis du sie beendest.</p></div><button class="btn pri" style="margin-top:16px" data-a="brkgo" data-v="0">Ab heute pausieren</button><button class="btn" style="margin-top:10px" data-a="brkgo" data-v="1">Ab gestern pausieren</button>`);
   function todayCard(d, tr, t) {
     const other = '<button class="btn" data-a="free">Anderes Training</button>', on = st.sets.some(s => s.date === t && !s.old) || L.trained(st, t);
     const extra = `${tr.ok && st.sets.some(s => s.date === t && !s.old && !s.warm) ? '<button class="btn" style="margin-top:10px" data-a="rday">Zusammenfassung</button>' : ''}<div class="btns" style="margin-top:10px">${social && on ? social.photoBtn() : ''}${other}</div>`;
@@ -168,6 +173,7 @@
       <section class="hero">${goalBadge(e.goal)}<h1>${esc(e.name)}</h1><p class="mute">${over ? 'Geplante Sätze erledigt' : p.sets > 0 ? 'Satz ' + (p.doneSets + 1) + ' von ' + p.sets : 'Für heute genug Sprünge'}</p>
       <p class="aim">${p.needStart ? 'Erster Satz' : ((jump || p.kind === 'body') && !p.ext ? '' : esc(p.extText) + ' × ') + p.reps + (jump ? ' maximal' : p.kind === 'body' && !p.ext ? ' ohne Zusatzgewicht' : '')}</p>
       <p>${p.needStart ? esc(p.why[0]) : p.rir != null ? p.rir + ' Wiederholungen in Reserve lassen' : e.goal === 'power' ? 'So schnell wie möglich nach oben' : 'Jeder Sprung so hoch wie möglich'}</p>
+      ${e.note ? `<p class="note"><span class="mute">Notiz:</span> ${esc(e.note)}</p>` : ''}${warmup(e, p)}
       ${lastTime(e, p)}
       ${bw && !jump && (p.needStart || f.help) ? '<div style="margin-top:14px">' + helpBtns + '</div>' : ''}
       ${jump ? `<div class="fields">${numField('f-r', 'Anzahl', f.r, 1)}${numField('f-h', 'Höhe in cm (optional)', f.h, 1)}</div>`
@@ -182,7 +188,7 @@
         ${bw && !jump && !(p.needStart || f.help) ? helpBtns : ''}
         <label class="check"><input type="checkbox" id="f-warm" ${f.warm ? 'checked' : ''}>Aufwärmsatz (zählt nicht)</label>
         ${jump || p.quality || !ex(e.id) || ex(e.id).goal !== e.goal ? '' : `<button class="txt" data-a="limit">Neues Gewicht ab ${c.repMax} Wiederholungen ändern</button>`}
-        <div class="small stack">${p.needStart ? '' : p.why.map(w => `<p>${esc(w)}</p>`).join('')}${pct ? `<p class="mute">${pct}</p>` : ''}${L.stalled(st, e) ? '<p>Seit 4 Einheiten kein neuer Bestwert. Prüf Schlaf, Essen und Pausen oder mach eine leichtere Woche. Das ist eine Faustregel.</p>' : ''}${e.note ? `<p>Notiz: ${esc(e.note)}</p>` : ''}${warmup(e, p)}</div></details>
+        <div class="small stack">${p.needStart ? '' : p.why.map(w => `<p>${esc(w)}</p>`).join('')}${pct ? `<p class="mute">${pct}</p>` : ''}${L.stalled(st, e) ? '<p>Seit 4 Einheiten kein neuer Bestwert. Prüf Schlaf, Essen und Pausen oder mach eine leichtere Woche. Das ist eine Faustregel.</p>' : ''}</div></details>
       </section>
       ${its.some(i => i.ex.id !== e.id) ? '<div style="margin-top:14px">' + fold('w-list', 'Andere Übungen', its.filter(i => i.ex.id !== e.id && !i.done && !i.opt).length + ' offen', menu(its.filter(i => i.ex.id !== e.id).map(i => row('go', i.ex.id, i.ex.name, i.done ? '✓' : target(i))))) + '</div>' : ''}${p.done || its.some(i => i.ex.id === e.id && i.done) ? '' : '<div style="margin-top:8px">' + menu([row('alt', '', 'Gerät besetzt?', 'Übung tauschen')]) + '</div>'}`;
   }
@@ -216,7 +222,7 @@
   const warmup = (e, p) => {
     if (e.goal !== 'strength' || p.needStart || p.doneSets) return '';
     const own = p.load - p.ext, c = L.cfg(st, e);
-    return '<p>Aufwärmen (Faustregel): ' + [[.5, 5], [.7, 3], [.85, 1]].map(([f, n]) => { const x = L.rnd(p.load * f - own, c.step, 'near'); return (L.share(e) ? L.kgx(e, x) : nf(Math.max(0, x)) + ' kg') + ' × ' + n; }).join(', ') + '</p>';
+    return '<p class="note"><span class="mute">Aufwärmen (Faustregel):</span> ' + [[.5, 5], [.7, 3], [.85, 1]].map(([f, n]) => { const x = L.rnd(p.load * f - own, c.step, 'near'); return (L.share(e) ? L.kgx(e, x) : nf(Math.max(0, x)) + ' kg').concat(' × ', n).replace(/ /g, '\u00a0'); }).join(', ') + '</p>';
   };
 
   function logSet(id) {
@@ -377,9 +383,9 @@
   let food = null; // food.js, wird unten verbunden
   const protSheet = () => { gs = 'prot'; food.day(); };
   const streakSheet = () => { const S = L.dayStreak(st, today()), g = L.okList(st, today()), open = ['Training', 'Schlaf', 'Protein'].filter((_, i) => !g[i]);
-    openSheet(head('Tagesserie') + `<div class="party"><div class="bigflame ${S.todayDone ? '' : 'off'}">${FLAME}</div><h1>${S.n} ${S.n === 1 ? 'Tag' : 'Tage'}</h1><p class="mute" style="margin-top:6px">${S.todayDone ? 'Heute ist geschafft.' : 'Heute fehlt noch: ' + open.join(', ') + '.'}</p></div>
+    openSheet(head('Tagesserie') + `<div class="party"><div class="bigflame ${S.todayDone ? '' : 'off'}">${FLAME}</div><h1>${S.n} ${S.n === 1 ? 'Tag' : 'Tage'}</h1><p class="mute" style="margin-top:6px">${S.todayDone ? 'Heute ist geschafft.' : L.onBreak(st, today()) ? 'Deine Serie ist pausiert.' : 'Heute fehlt noch: ' + open.join(', ') + '.'}</p></div>
       <div class="stats two" style="margin:14px 0"><div><b>${S.best}</b><span>Beste Serie</span></div><div><b>${S.jokers}</b><span>${S.jokers === 1 ? 'Joker' : 'Joker'} übrig</span></div></div>
-      <div class="card small stack"><p>Ein Tag zählt, wenn alle 3 Ziele erfüllt sind. An Ruhetagen gilt Training als erfüllt. Beim Protein reichen 90 % vom Ziel, bei dir ${nf(Math.ceil(L.proteinGoal(st, today()) * 9 / 10))} von ${L.proteinGoal(st, today())} g.</p><p>Alle 7 Tage bekommst du einen Joker, höchstens 2. Verpasst du einen Tag, rettet er deine Serie automatisch.</p><p>Schlaf und Protein kannst du für gestern noch nachtragen.</p></div>`); };
+      <div class="card small stack"><p>Ein Tag zählt, wenn alle 3 Ziele erfüllt sind. An Ruhetagen gilt Training als erfüllt. Beim Protein reichen 90 % vom Ziel, bei dir ${nf(Math.ceil(L.proteinGoal(st, today()) * 9 / 10))} von ${L.proteinGoal(st, today())} g.</p><p>Alle 7 Tage bekommst du einen Joker, höchstens 2. Verpasst du einen Tag, rettet er deine Serie automatisch.</p><p>Schlaf und Protein kannst du für gestern noch nachtragen.</p></div><button class="btn" style="margin-top:12px" data-a="${L.onBreak(st, today()) ? 'brkend' : 'brk'}">${L.onBreak(st, today()) ? 'Pause beenden' : 'Krank oder im Urlaub? Serie pausieren'}</button>`); };
 
   /* ---------- Plan ---------- */
   function vPlan() {
@@ -659,7 +665,7 @@
   const LOOK = { dark: 'Dunkel', light: 'Hell', auto: 'Wie am Handy' };
   const vProfil = () => { const p = st.profile, g = st.settings; return `<div class="head"><h1>Profil</h1></div>${menu([
       row('psub', 'body', 'Körperdaten', nf(L.bwAt(st, today())) + ' kg'), row('psub', 'goals', 'Tagesziele', nf(g.sleepGoal) + ' h, ' + L.proteinGoal(st, today()) + ' g' + (g.kcalGoal ? ', ' + nf(g.kcalGoal) + ' kcal' : ''))])}<div class="gap"></div>${menu([
-      TABS.freunde && row('notes', '', 'Notizen übernehmen', 'mit KI'), row('psub', 'data', 'Daten sichern', cloud && cloud.fresh() ? 'Im Konto' : g.lastExport ? dlong(g.lastExport) : 'Noch keine Sicherung'), row('psub', 'look', 'Einstellungen')])}<div class="gap"></div>${menu([
+      TABS.freunde && row('notes', '', 'Notizen übernehmen', 'mit KI'), row('mel', '', 'Pausenende melden', melder.on() ? 'An' : 'Aus'), row('psub', 'data', 'Daten sichern', cloud && cloud.fresh() ? 'Im Konto' : g.lastExport ? dlong(g.lastExport) : 'Noch keine Sicherung'), row('psub', 'look', 'Einstellungen')])}<div class="gap"></div>${menu([
       row('tab', 'wissen', 'Wissen und Quellen'), row('psub', 'install', 'App installieren')])}`; };
   const AGE = a => a == null ? 'Keine Angabe' : a < 1 ? 'Unter 1 Jahr' : a < 2 ? '1 bis 2 Jahre' : 'Über 2 Jahre';
   const sportPick = on => `<div class="chips" id="sp-list">${Object.keys(SPORTS).map(k => `<label><input type="checkbox" name="sp" value="${k}" ${on.includes(k) ? 'checked' : ''}>${spName(k)}</label>`).join('')}</div>`;
@@ -677,8 +683,12 @@
     goals: () => head('Tagesziele', ['psub', 'goals']) + `<div class="two"><label class="f"><span>Schlaf in Stunden</span><input id="g-s" inputmode="decimal" value="${nf(st.settings.sleepGoal)}"></label><label class="f"><span>Protein in g pro kg</span><input id="g-p" inputmode="decimal" value="${nf(st.settings.proteinPerKg)}"></label></div><p class="err" id="gg-err" role="alert" hidden></p><button class="btn pri" style="margin-top:16px" data-a="ggsave">Speichern</button><p class="small mute" style="margin-top:12px">Das sind für dich ${L.proteinGoal(st, today())} g Protein am Tag. Für Jugendliche werden 8–10 Stunden Schlaf empfohlen, für Erwachsene mind. 7.</p>`,
     data: () => head('Daten sichern') + `<p>${cloud && cloud.fresh() ? 'Dein Training liegt auf diesem Gerät und als Sicherung in deinem Konto.' : social && social.on() ? 'Dein Training liegt auf diesem Gerät. Für Freunde freigegebene Werte liegen auch am Server.' : 'Alles liegt nur auf diesem Gerät.'}</p>${cloud ? '<div class="gap"></div>' + menu([row('bk', '', 'Automatisch im Konto', cloud.label())]) : ''}<h3 style="margin-top:20px">Als Datei</h3><p class="mute">${st.settings.lastExport ? 'Zuletzt gespeichert: ' + dlong(st.settings.lastExport) + '.' : 'Noch keine Datei gespeichert.'}</p><button class="btn ${cloud && cloud.fresh() ? '' : 'pri'}" style="margin:12px 0 16px" data-a="export">Sicherung speichern</button>${menu([row('import', '', 'Sicherung laden'), hasUndo() && row('undo', '', 'Letztes Laden rückgängig machen'), row('wipe', '', 'Alle Daten löschen', '', true)])}`,
     look: () => head('Einstellungen', ['psub', 'look']) + `<span class="lab">Sportarten neben dem Gym</span>${sportPick(mine())}<p class="small mute" style="margin-top:8px">Du bekommst dafür Vorlagen als Tipp. In deinen Plan kommt nichts von selbst.</p>
-      <label class="f"><span>Aussehen</span><select id="o-theme">${Object.entries(LOOK).map(([v, n]) => `<option value="${v}" ${st.settings.theme === v ? 'selected' : ''}>${n}</option>`).join('')}</select></label><label class="check" style="margin-top:14px"><input type="checkbox" id="o-sound" ${st.settings.sound ? 'checked' : ''}>Ton am Ende der Pause</label><p class="small mute">Die Pausenuhr meldet sich nur, solange Gymmie offen ist.</p><button class="btn pri" style="margin-top:16px" data-a="osave">Speichern</button>`,
+      <label class="f"><span>Aussehen</span><select id="o-theme">${Object.entries(LOOK).map(([v, n]) => `<option value="${v}" ${st.settings.theme === v ? 'selected' : ''}>${n}</option>`).join('')}</select></label><label class="check" style="margin-top:14px"><input type="checkbox" id="o-sound" ${st.settings.sound ? 'checked' : ''}>Ton am Ende der Pause</label><button class="btn pri" style="margin-top:16px" data-a="osave">Speichern</button>`,
     install: () => head('App installieren') + `<div class="stack"><p><b>iPhone:</b> Seite in Safari öffnen, auf Teilen tippen, dann „Zum Home-Bildschirm“ und „Hinzufügen“. Je nach iOS-Version steht der Punkt unter „Mehr anzeigen“.</p><p><b>Android:</b> Seite in Chrome öffnen, Menü mit den drei Punkten, dann „Zum Startbildschirm hinzufügen“ oder „Installieren“.</p><p class="small mute">Am besten zuerst installieren und dann eintragen. Am iPhone können die Daten im Browser und in der installierten App getrennt sein. Dann sichern und in der App laden.</p></div>` }; openSheet(S[v]()); };
+  /* Mitteilung am Ende der Pause, auch wenn das Handy gesperrt ist (melder.js) */
+  const melSheet = err => { const on = melder.on(); melder.prepare(); openSheet(head('Pausenende melden') + `<div class="stack"><p>${on ? 'Ist an. Gymmie schickt dir am Ende der Pause eine Mitteilung, auch wenn dein Handy gesperrt ist.' : 'Gymmie kann dir am Ende der Pause eine Mitteilung schicken, auch wenn dein Handy gesperrt ist oder du in einer anderen App bist.'}</p><p class="small mute">Dafür brauchst du Internet. Der Server bekommt nur die Adresse für Mitteilungen an dein Handy und die Dauer der Pause, nicht dein Training.</p></div>
+    ${!melder.can ? '<p style="margin-top:14px"><b>Hier geht das noch nicht.</b> Am iPhone brauchst du mind. iOS 16.4, und Gymmie muss über das Symbol am Home-Bildschirm geöffnet sein.</p>' : melder.blocked() ? '<p style="margin-top:14px">Dein Handy erlaubt Gymmie keine Mitteilungen. Schalte sie in den Einstellungen des Handys bei Gymmie ein.</p>' : `<p class="err" role="alert" ${err ? '' : 'hidden'}>${esc(err || '')}</p>${on ? '<button class="btn pri" style="margin-top:16px" data-a="meltest">Testen</button><button class="btn" style="margin-top:10px" data-a="meloff">Ausschalten</button>' : '<button class="btn pri" style="margin-top:16px" data-a="melon">Einschalten</button>'}`}`); };
+  let melBusy = false; const melDo = async (fn, msg) => { if (melBusy) return; melBusy = true; let err = ''; try { await fn(); } catch (e) { err = /^[A-ZÄÖÜ].*\.$/.test(e.message) && e.name === 'Error' ? e.message : 'Das hat nicht geklappt. Probier es später noch einmal.'; } melBusy = false; render(); if (sheet.open) melSheet(err); if (!err) toast(msg); };
   const hasUndo = () => { try { return !!localStorage.getItem(UNDO); } catch (e) { return false; } };
   const vStart = () => moveHint() + `<div style="text-align:center;padding:14px 0"><img src="icon-192.png" alt="" width="96" height="96" style="border-radius:24px"><h1 style="margin-top:14px">Willkommen bei Gymmie</h1><p class="mute" style="margin-top:6px">Sag kurz, wer trainiert. Alles bleibt auf diesem Gerät, solange du nichts anderes einschaltest.</p></div>
     <div class="card">${profFields(st.profile)}<div class="ask"><span class="lab">Machst du neben dem Gym noch Sport?</span><div class="chips eq"><label><input type="radio" name="spq" value="0">Nein</label><label><input type="radio" name="spq" value="1" id="sp-yes" ${mine().length ? 'checked' : ''}>Ja</label></div>${sportPick(mine())}<p class="small mute sp-hint" style="margin-top:8px">Dafür bekommst du Vorlagen als Tipp. Dein Plan bleibt leer, bis du ihn selbst füllst.</p></div><p class="err" id="p-err" role="alert" hidden></p><button class="btn pri" style="margin-top:14px" data-a="start">Los geht’s</button></div>
@@ -765,6 +775,7 @@
     tab: v => { toastEl.hidden = true; ui.tab = v; ui.work = false; ui.sel = null; ui.form = null; render(true); if (v === 'freunde' && social) social.refresh(); }, close: closeSheet, ranks: ranksSheet, lib: libSheet,
     back: () => { ui.work = false; setup = null; kf = null; ui.form = null; render(true); }, goplan: () => A.tab('plan'), seg: v => { ui.seg = v; render(true); },
     go: v => { if (!v) { const i = items().find(i => !i.done && !i.opt && i.plan.sets > 0) || items()[0]; v = i.ex.id; } closeSheet(); ui.tab = 'heute'; ui.work = true; ui.sel = v; ui.form = null; render(true); },
+    brk: breakSheet, brkgo: v => { L.startBreak(st, L.addDays(today(), -v)); if (!save()) return; closeSheet(); render(); toast('Serie pausiert'); }, brkend: () => { L.endBreak(st, today()); if (!save()) return; closeSheet(); render(); toast('Pause beendet, ab heute zählt die Serie wieder'); },
     free: freeSheet, streak: streakSheet, alt: altSheet, altgo: altGo,
     fin: () => { ui.work = false; stopTimer(); setDay(today(), r => r.fin = true, 'Training abgeschlossen'); if (!(sheet.open && sheet.querySelector('.party')) && Rueckblick.session(st, today())) { toastEl.hidden = true; rueck.day(); } },
     gtrain: () => { const d = L.dayPlan(st, today()); if (!d) return A.goplan(); if (L.isRest(d)) return toast('Heute ist Ruhetag. Das Ziel ist erfüllt.'); const b = L.trainState(st, today()).ok ? null : $('.hero .btn.pri'); if (b && ['emom', 'flow', 'go'].includes(b.dataset.a)) A[b.dataset.a](); else wdaySheet(L.wd(today())); },
@@ -817,8 +828,8 @@
     limit: limitSheet, limsave: limitSave,
     rir: (v, b) => { ui.form.rir = +v; pressed(b); }, q: (v, b) => { ui.form.q = +v; pressed(b); },
     help: v => { readForm(); ui.form.help = v === '1'; render(); },
-    't+': () => { if (timer) { timer.end = Math.max(timer.end, Date.now()) + 30000; timer.rang = false; keepTimer(); tick(); } },
-    tgo: () => { if (!resting()) return; timer.go = Date.now(); keepTimer(); hideTimer(); toast('Pause: ' + mmss(Math.round((timer.go - timer.from) / 1000))); },
+    't+': () => { if (timer) { timer.end = Math.max(timer.end, Date.now()) + 30000; timer.rang = false; keepTimer(); melder.set(timer.end); tick(); } },
+    tgo: () => { if (!resting()) return; timer.go = Date.now(); keepTimer(); melder.set(null); hideTimer(); toast('Pause: ' + mmss(Math.round((timer.go - timer.from) / 1000))); },
     tpause: () => { unlockAudio(); const e = exFor(ui.sel); if (timer && timer.go && Date.now() - timer.go < 15000) { timer.go = null; keepTimer(); tick(); wake(); } else startTimer(L.cfg(st, e).rest); },
     game: v => { const t = today(), k = v || 'volleyball', i = st.games.findIndex(g => g.date === t && L.gameSport(g) === k); closeSheet(); setDay(t, () => { if (i >= 0) st.games.splice(i, 1); else st.games.push({ id: L.uid(), date: t, sport: k }); }, spName(k) + (i >= 0 ? ' entfernt' : ' eingetragen')); },
     add: v => { const e = easy(fromLib(LIB.find(l => l.lib === v))); const old = st.exercises.find(x => x.lib === v && x.archived); if (old) { old.archived = false; save(); render(); toast(old.name + ' ist wieder da'); if (sheet.open) libSheet(); return; } st.exercises.push(e); save(); render(); if (sheet.open) { const p = sheet.scrollTop; libSheet(); sheet.scrollTop = p; } toast(e.name + ' hinzugefügt'); },
@@ -838,6 +849,7 @@
     edel2: () => { if (em && em.items.some(i => i.id === ed.id)) A.emstop(); const s = JSON.stringify(st); st.sets = st.sets.filter(x => x.exId !== ed.id); st.exercises = st.exercises.filter(x => x.id !== ed.id); ui.sel = null; commit(); toast('Übung gelöscht', 'Rückgängig', () => { st = JSON.parse(s); commit(); }); },
     range: v => { ui.range = +v; render(); }, metric: v => { ui.metric = v; render(); },
     psave: () => { const e = readProfile(); if (e) { $('#p-err').textContent = e; $('#p-err').hidden = false; return; } save(); ui.form = null; closeSheet(); render(); toast('Profil gespeichert'); }, psub: profView, pedit: profSheet,
+    mel: () => melSheet(), melon: () => melDo(melder.enable, 'Eingeschaltet'), meloff: () => melDo(melder.disable, 'Ausgeschaltet'), meltest: () => melDo(melder.test, 'Sperr jetzt dein Handy, in 10 Sekunden kommt die Mitteilung'),
     osave: () => { const old = JSON.stringify(st), was = mine().join(), now = readSports(); L.setSports(st, now); st.settings.theme = $('#o-theme').value; st.settings.sound = $('#o-sound').checked; const gone = was !== mine().join() && JSON.stringify(JSON.parse(old).plan) !== JSON.stringify(st.plan); if (!save()) return; closeSheet(); theme(); ui.form = null; render();
       if (gone) toast('Gespeichert. Der Sport ist auch aus dem Plan raus.', 'Rückgängig', () => { st = JSON.parse(old); commit('Alles wie vorher'); theme(); }); else toast('Einstellungen gespeichert'); },
     start: () => { const q = document.querySelector('[name=spq]:checked'), e = readProfile() || (!q ? 'Sag noch, ob du neben dem Gym Sport machst.' : q.value === '1' && !readSports().length ? 'Wähl deine Sportart aus.' : ''); if (e) { $('#p-err').textContent = e; $('#p-err').hidden = false; return; } L.setSports(st, q.value === '1' ? readSports() : []); save(); render(true); },
@@ -845,7 +857,7 @@
     movecopy: () => { const no = () => toast('Kopieren ging nicht. Tipp die Adresse bitte ab.'); try { navigator.clipboard.writeText(NEW_URL).then(() => toast('Adresse kopiert'), no); } catch (e) { no(); } },
     undo: () => { try { st = L.clean(JSON.parse(localStorage.getItem(UNDO))).state; localStorage.removeItem(UNDO); } catch (e) { return toast('Rückgängig war nicht möglich'); } theme(); commit('Import rückgängig gemacht'); },
     wipe: () => confirmSheet('Alle Daten löschen?', 'Profil, Plan, Übungen und ' + st.sets.length + (st.sets.length === 1 ? ' Satz' : ' Sätze') + ' werden von diesem Gerät entfernt.' + (social && social.on() ? ' Du wirst abgemeldet. Dein Konto und eine Sicherung darin bleiben bestehen, das löschst du unter Freunde.' : '') + ' Das geht nicht rückgängig, außer du hast eine Sicherung.', 'Alles löschen', 'wipe2'),
-    wipe2: () => { if (social) social.forget(); try { Object.keys(localStorage).filter(k => k.startsWith(KEY)).forEach(k => localStorage.removeItem(k)); } catch (e) {} st = L.blank(); em = null; ui.tab = 'heute'; ui.work = false; ui.sel = ui.form = null; stopTimer(); closeSheet(); theme(); render(true); }
+    wipe2: () => { if (social) social.forget(); try { Object.keys(localStorage).filter(k => k.startsWith(KEY)).forEach(k => localStorage.removeItem(k)); } catch (e) {} st = L.blank(); em = null; ui.tab = 'heute'; ui.work = false; ui.sel = ui.form = null; stopTimer(); melder.disable(); closeSheet(); theme(); render(true); }
   };
   document.addEventListener('click', e => { const b = e.target.closest('[data-a]'); if (b && A[b.dataset.a]) A[b.dataset.a](b.dataset.v, b); });
   document.addEventListener('change', e => { const c = e.target.dataset && e.target.dataset.c; if (c === 'prog') A.prog(e.target.value); if (c === 'dsport') A.dsport(e.target.value); if (c === 'dhow') A.dhow(e.target.dataset.v, e.target.value); });

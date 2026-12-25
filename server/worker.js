@@ -1,6 +1,9 @@
 // Gymmie-Server auf Cloudflare Workers mit D1. Zuständig nur für /api/*, die App selbst sind statische Dateien.
 // Das Passwort verlässt das Gerät nie: Die App schickt einen daraus abgeleiteten Schlüssel (PBKDF2, siehe social.js).
 
+import { MAX_WAIT, letter, readSub, vapid } from './melder.js';
+export { Pause } from './melder.js';
+
 export const FIELDS = ['rank', 'streak', 'training', 'bests', 'muscles', 'sleep', 'protein', 'weight'];
 // Fotos liegen in einer eigenen Tabelle, die Freigabe läuft aber über dieselben Einstellungen.
 const VIS = [...FIELDS, 'photo', 'food'];
@@ -35,6 +38,8 @@ const SCHEMA = [
   'CREATE TABLE IF NOT EXISTS plans (owner TEXT NOT NULL, friend TEXT NOT NULL, created INTEGER NOT NULL, data TEXT NOT NULL, PRIMARY KEY (owner, friend))',
   // Freiwillige Sicherung: nur für das eigene Konto abrufbar, nie für Freunde. at ist zugleich die Fassung.
   'CREATE TABLE IF NOT EXISTS backups (owner TEXT PRIMARY KEY, at INTEGER NOT NULL, n INTEGER NOT NULL, sig TEXT NOT NULL, size INTEGER NOT NULL, data TEXT NOT NULL)',
+  // Schlüssel des Servers für Push-Nachrichten, siehe melder.js.
+  'CREATE TABLE IF NOT EXISTS secrets (k TEXT PRIMARY KEY, v TEXT NOT NULL)',
   'CREATE TABLE IF NOT EXISTS hits (k TEXT PRIMARY KEY, n INTEGER NOT NULL, until INTEGER NOT NULL)'
 ];
 let ready = null;
@@ -248,6 +253,20 @@ const accept = (db, a, b, vis) => db.batch([
 const friendCount = async (db, id) => (await db.prepare('SELECT COUNT(*) AS n FROM links WHERE owner = ?').bind(id).first()).n;
 
 const OPEN = {
+  pushkey: async db => ({ key: (await vapid(db)).pub }),
+  /* Pausenende vormerken oder absagen (ohne wait). Braucht kein Konto: id ist eine Zufallszahl des Handys. */
+  async pause(db, b, ip, env, site) {
+    if (typeof b.id !== 'string' || !/^[a-f0-9]{32}$/.test(b.id) || !Number.isSafeInteger(b.seq) || b.seq < 1 || b.seq > Date.now() + DAY) fail(400, 'Ungültige Anfrage.');
+    const h = { 'x-seq': String(b.seq) }; let body = null;
+    if (b.wait != null) {
+      const sub = b.sub && typeof b.sub === 'object' ? readSub(b.sub) : null, at = Date.now() + b.wait;
+      if (!sub || !Number.isInteger(b.wait) || b.wait < 0 || b.wait > MAX_WAIT) fail(400, 'Ungültige Anfrage.');
+      await limit(db, 'pause:' + ip, 2000, DAY);
+      const m = await letter(db, sub, b.kind === 'test' ? 'test' : 'pause', site).catch(() => fail(400, 'Ungültige Anfrage.'));
+      Object.assign(h, { 'x-at': String(at), 'x-url': m.url, 'x-headers': JSON.stringify(m.headers) }); body = m.body;
+    }
+    return (await env.PAUSE.get(env.PAUSE.idFromName(b.id)).fetch('https://pause/', { method: 'POST', headers: h, body })).json();
+  },
   async register(db, b, ip) {
     const name = readName(b.name), auth = readAuth(b.auth);
     await limit(db, 'reg:' + ip, 5, DAY);
@@ -480,7 +499,7 @@ export default {
       let b; try { b = JSON.parse(raw); } catch (e) { fail(400, 'Ungültige Anfrage.'); }
       if (!b || typeof b !== 'object' || Array.isArray(b)) fail(400, 'Ungültige Anfrage.');
       await init(env.DB);
-      return reply(await (open ? OPEN[op](env.DB, b, req.headers.get('CF-Connecting-IP') || '-') : USER[op](env.DB, await whoami(req, env.DB), b, env)));
+      return reply(await (open ? OPEN[op](env.DB, b, req.headers.get('CF-Connecting-IP') || '-', env, url.origin) : USER[op](env.DB, await whoami(req, env.DB), b, env)));
     } catch (e) {
       if (e instanceof Fail) return reply({ error: e.message }, e.status);
       console.error(e && e.stack);

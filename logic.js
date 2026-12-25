@@ -616,14 +616,19 @@
     }
     return moved;
   };
+  /* Pausen der Serie bei Krankheit oder Urlaub: von, bis (null: läuft noch). An diesen Tagen wächst die Serie nur, wenn alles geschafft ist, sie reißt aber nicht und kostet keinen Joker. */
+  const onBreak = (st, d) => st.breaks.find(b => b.from <= d && (!b.to || d <= b.to)) || null;
+  const startBreak = (st, from) => { if (!st.breaks.some(b => !b.to)) st.breaks.push({ from, to: null }); };
+  const endBreak = (st, today) => { st.breaks = st.breaks.filter(b => b.to || b.from < today).map(b => b.to ? b : { ...b, to: addDays(today, -1) }); };
   /* Serie: Tage in Folge mit allen 3 Zielen. Alle 7 Tage gibt es einen Joker (höchstens 2), der einen verpassten Tag rettet. */
   const dayStreak = (st, today) => {
     const ds = Object.keys(st.days).filter(d => d <= today && (st.days[d].ok || []).some(Boolean)).sort();
-    const out = { n: 0, best: 0, jokers: 0, used: {}, todayDone: full(okList(st, today)) };
+    const out = { n: 0, best: 0, jokers: 0, used: {}, off: {}, todayDone: full(okList(st, today)) };
     if (!ds.length && !out.todayDone) return out;
     for (let d = ds[0] || today; d <= today; d = addDays(d, 1)) {
       const ok = d === today ? out.todayDone : full(st.days[d] && st.days[d].ok);
       if (ok) { out.n++; out.best = Math.max(out.best, out.n); if (out.n % 7 === 0) out.jokers = Math.min(2, out.jokers + 1); }
+      else if (onBreak(st, d)) out.off[d] = true;
       else if (d === today) break;
       else if (out.n && out.jokers) { out.jokers--; out.used[d] = true; }
       else out.n = 0;
@@ -751,7 +756,7 @@
 
   /* ---------- Daten prüfen (Laden und Import) ---------- */
   const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 9);
-  const blank = () => ({ app: 'gymmie', version: 3, profile: { height: null, trainingAge: null, reach: null, volleyball: false, weights: [] }, exercises: [], sets: [], games: [], foods: [], plan: null, days: {}, weekGoal: {}, settings: { sports: null, from: null, base: 0, theme: 'dark', lastExport: null, rankSeen: 0, sound: true, sleepGoal: 8, proteinPerKg: 1.6, kcalGoal: null, aim: null, kcalAt: null, kcalLow: null } });
+  const blank = () => ({ app: 'gymmie', version: 3, profile: { height: null, trainingAge: null, reach: null, volleyball: false, weights: [] }, exercises: [], sets: [], games: [], foods: [], plan: null, days: {}, breaks: [], weekGoal: {}, settings: { sports: null, from: null, base: 0, theme: 'dark', lastExport: null, rankSeen: 0, sound: true, sleepGoal: 8, proteinPerKg: 1.6, kcalGoal: null, aim: null, kcalAt: null, kcalLow: null } });
   const num = (v, a, b) => typeof v === 'number' && isFinite(v) && v >= a && v <= b ? v : null;
   const str = (v, n) => typeof v === 'string' ? v.slice(0, n) : '';
   const clean = raw => {
@@ -814,6 +819,7 @@
       if (Array.isArray(d.food)) { const l = d.food.map(cleanFood).filter(Boolean).slice(0, 60); if (l.length) o.days[k].food = l; }
       if (d.one && typeof d.one === 'object') o.days[k].one = cleanDay(d.one);
     }
+    if (Array.isArray(raw.breaks)) for (const b of raw.breaks.slice(-500)) if (b && isDate(b.from) && (b.to == null || (isDate(b.to) && b.to >= b.from)) && !o.breaks.some(x => x.from === b.from || (!x.to && !b.to))) o.breaks.push({ from: b.from, to: b.to || null });
     const isWeek = d => isDate(d) && weekStart(d) === d, wg = raw.weekGoal;
     if (wg && typeof wg === 'object') for (const k of Object.keys(wg)) if (isWeek(k) && Number.isInteger(wg[k]) && num(wg[k], 3, 5)) o.weekGoal[k] = wg[k];
     const t = raw.settings || {};
@@ -854,6 +860,8 @@
     if (!o.plan) o.plan = b.plan;
     if (o.settings.sports || b.settings.sports) o.settings.sports = Object.keys(SPORTS).filter(k => (a.settings.sports || []).includes(k) || (b.settings.sports || []).includes(k));
     for (const k in b.days) if (!o.days[k]) o.days[k] = b.days[k];
+    // Eine laufende Pause aus der Sicherung gilt nur, wenn es hier noch keine Pausen gibt. Sie könnte längst vorbei sein.
+    for (const p of b.breaks) if ((p.to || !a.breaks.length) && !o.breaks.some(x => x.from === p.from)) o.breaks.push(p);
     o.weekGoal = { ...b.weekGoal, ...o.weekGoal };
     // Sockel der alten Punkte: der frühere Umstieg gilt, bei gleichem der höhere.
     const x = o.settings, y = b.settings;
@@ -862,7 +870,7 @@
     return o;
   };
 
-  const L = { KCAL, AIMS, energy, kcalPlan, kcalCheck, recall, packPlan, readPlan, takePlan, proteinDay, proteinMonth, sleepDay, sleepMonth, SPORTS, gameSport, sportsOf, setSports, DAYS, wd, eff, goalOf, restDay, isRest, full, dayPlan, fixDay, howOf, isBlock, flowItems, countSets, dayItems, emomItems, isBody, emomSets, trainState, proteinGoal, goals, okList, sync, nightFix, dayOf, isNight, dayStreak, planHints, GOALS, REP_LIMITS, MUSCLES, HELP, WEEK_SETS, WEEK_DAYS, RANKS, RP, isQuality, dstr, pdate, addDays, diffDays, weekStart, isDate, factor, maxReps, bwAt, share, setLoad, setE1, setsOf, sessionsOf, estimate, cfg, plan, status, queue, weekMuscles, weekSets, series, stalled, points, WP, weekScore, trained, settle, rankOf, streak, exRank, uid, blank, clean, merge, nf, kgx, jumpCap, contactsOn, rnd };
+  const L = { KCAL, AIMS, energy, kcalPlan, kcalCheck, recall, packPlan, readPlan, takePlan, proteinDay, proteinMonth, sleepDay, sleepMonth, SPORTS, gameSport, sportsOf, setSports, DAYS, wd, eff, goalOf, restDay, isRest, full, dayPlan, fixDay, howOf, isBlock, flowItems, countSets, dayItems, emomItems, isBody, emomSets, trainState, proteinGoal, goals, okList, sync, nightFix, dayOf, isNight, onBreak, startBreak, endBreak, dayStreak, planHints, GOALS, REP_LIMITS, MUSCLES, HELP, WEEK_SETS, WEEK_DAYS, RANKS, RP, isQuality, dstr, pdate, addDays, diffDays, weekStart, isDate, factor, maxReps, bwAt, share, setLoad, setE1, setsOf, sessionsOf, estimate, cfg, plan, status, queue, weekMuscles, weekSets, series, stalled, points, WP, weekScore, trained, settle, rankOf, streak, exRank, uid, blank, clean, merge, nf, kgx, jumpCap, contactsOn, rnd };
   root.L = L;
   if (typeof module !== 'undefined' && module.exports) module.exports = L;
 })(typeof window !== 'undefined' ? window : globalThis);

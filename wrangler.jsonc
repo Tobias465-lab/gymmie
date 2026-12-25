@@ -9,6 +9,9 @@
   "assets": { "directory": ".", "binding": "ASSETS", "run_worker_first": ["/api/*"] },
   // Die Datenbank legt Cloudflare beim ersten Veröffentlichen selbst an, die Tabellen legt der Server an.
   "d1_databases": [{ "binding": "DB", "database_name": "gymmie" }],
+  // Wartet das Ende der Satzpause ab und schickt dann die Mitteilung, siehe server/melder.js.
+  "durable_objects": { "bindings": [{ "name": "PAUSE", "class_name": "Pause" }] },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Pause"] }],
   // Workers AI für „Notizen übernehmen“. Nur Modelle aus dem Gratis-Kontingent, siehe KI_DAY in server/worker.js.
   "ai": { "binding": "AI" }
 }
