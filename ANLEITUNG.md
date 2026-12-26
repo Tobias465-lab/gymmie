@@ -50,6 +50,10 @@ Schick einfach die Adresse weiter. Jede Person installiert die App genauso und l
 
 Profil, **Pausenende melden**, **Einschalten** und die Mitteilungen erlauben. Mit **Testen** kommt nach 10 Sekunden eine Mitteilung. Am iPhone braucht es mind. iOS 16.4, und Gymmie muss vom Home-Bildschirm geöffnet sein. Es braucht Internet. Der Server bekommt dafür nur die Adresse für Mitteilungen an das Handy und die Dauer der Pause. Das gilt nur für das Gerät, auf dem es eingeschaltet ist.
 
+## Dehnen als Tagesziel
+
+Profil, **Dehnen**, **Als Tagesziel einschalten**. Du wählst 3 bis 15 Minuten am Tag und was zu dir passt, zum Beispiel viel am PC oder viel am Handy. Dehnen zählt extra und ändert nichts an Tagesserie und Punkten.
+
 ## 5. App oder Grafiken ändern
 
 1. Ersetze die Dateien im Repository über **Add file**, **Upload files** (gleiche Dateinamen).

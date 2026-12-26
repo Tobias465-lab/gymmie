@@ -13,7 +13,7 @@
   const Q = ['Müde', 'Mittel', 'Explosiv'];
 
   /* ---------- Speicher ---------- */
-  let st, koerper = null, social = null, cloud = null, rueck = null, broken = false;
+  let st, koerper = null, social = null, cloud = null, rueck = null, dehnen = null, broken = false;
   const load = () => {
     let raw = null;
     try { raw = localStorage.getItem(KEY); } catch (e) { broken = true; }
@@ -94,7 +94,7 @@
     el.querySelector('span').textContent = (left > 0 ? 'Pause seit ' : 'Vorbei, seit ') + mmss(gone);
     el.querySelector('i').style.width = Math.min(100, (now - timer.from) / (timer.end - timer.from) * 100) + '%';
   }
-  setInterval(() => { tick(); emTick(); }, 250);
+  setInterval(() => { tick(); emTick(); if (dehnen) dehnen.tick(); }, 250);
   document.addEventListener('visibilitychange', () => { if (document.hidden) { emSave(); if (resting() && timer.end > Date.now()) melder.set(timer.end); return; } melder.clear(); if (em || resting()) wake(); tick(); if (ui.day !== today()) { ui.day = today(); ui.form = null; ui.work = false; render(); } });
 
   /* ---------- Bausteine ---------- */
@@ -129,7 +129,7 @@
     const strip = `<div class="week">${[0, 1, 2, 3, 4, 5, 6].map(i => { const x = L.addDays(a, i), rec = st.days[x], ok = x === t ? S.todayDone : L.full(rec && rec.ok), p = L.dayPlan(st, x); const state = ok ? 'full' : S.used[x] || S.off[x] ? 'joker' : ''; const lab = !p ? '' : L.isRest(p) ? 'Ruhe' : dayName(p);
       return `<button data-a="wday" data-v="${i}" class="${state} ${x === t ? 'now' : ''}" aria-label="${L.DAYS[i]}: ${esc(lab || 'kein Plan')}${ok ? ', alle Ziele geschafft' : S.used[x] ? ', Joker eingesetzt' : S.off[x] ? ', Serie pausiert' : ''}"><span>${L.DAYS[i].slice(0, 2)}</span><i>${ok ? '✓' : S.used[x] ? 'J' : S.off[x] ? 'P' : L.pdate(x).getDate()}</i></button>`; }).join('')}</div>`;
     const tr = g.train, rings = `<div class="goals">${ring(tr.ok ? 1 : tr.of ? tr.n / tr.of : 0, tr.ok, ICON.dumb, 'Training', tr.rest ? 'Ruhetag' : tr.ok ? 'Geschafft' : tr.of ? tr.n + '/' + tr.of + (tr.emom ? ' Minuten' : tr.flow ? tr.of === 1 ? ' Satz' : ' Sätze' : tr.of === 1 ? ' Übung' : ' Übungen') : 'Offen', 'gtrain')}${ring((g.sleep.v || 0) / g.sleep.goal, g.sleep.ok, ICON.moon, 'Schlaf', g.sleep.v == null ? 'Eintragen' : nf(g.sleep.v) + ' von ' + nf(g.sleep.goal) + ' h', 'gsleep')}${ring((g.protein.v || 0) / g.protein.goal, g.protein.ok, ICON.food, 'Protein', (g.protein.v == null ? 0 : nf(g.protein.v)) + ' von ' + g.protein.goal + ' g', 'gprot')}</div>`;
-    return top + moveHint() + strip + breakCard() + rings + todayCard(d, tr, t) + (cloud && cloud.card() || backupHint());
+    return top + moveHint() + strip + breakCard() + rings + todayCard(d, tr, t) + dehnen.card() + (cloud && cloud.card() || backupHint());
   }
   /* Serie pausieren bei Krankheit oder Urlaub */
   const breakCard = () => { const b = L.onBreak(st, today()); return b ? `<div class="card row" style="margin:14px 0 16px;justify-content:space-between"><span class="grow"><b>Serie pausiert</b><span class="small mute" style="display:block">seit ${dshort(b.from)}</span></span><button class="btn" style="width:auto" data-a="brkend">Pause beenden</button></div>` : ''; };
@@ -665,7 +665,7 @@
   const LOOK = { dark: 'Dunkel', light: 'Hell', auto: 'Wie am Handy' };
   const vProfil = () => { const p = st.profile, g = st.settings; return `<div class="head"><h1>Profil</h1></div>${menu([
       row('psub', 'body', 'Körperdaten', nf(L.bwAt(st, today())) + ' kg'), row('psub', 'goals', 'Tagesziele', nf(g.sleepGoal) + ' h, ' + L.proteinGoal(st, today()) + ' g' + (g.kcalGoal ? ', ' + nf(g.kcalGoal) + ' kcal' : ''))])}<div class="gap"></div>${menu([
-      TABS.freunde && row('notes', '', 'Notizen übernehmen', 'mit KI'), row('mel', '', 'Pausenende melden', melder.on() ? 'An' : 'Aus'), row('psub', 'data', 'Daten sichern', cloud && cloud.fresh() ? 'Im Konto' : g.lastExport ? dlong(g.lastExport) : 'Noch keine Sicherung'), row('psub', 'look', 'Einstellungen')])}<div class="gap"></div>${menu([
+      TABS.freunde && row('notes', '', 'Notizen übernehmen', 'mit KI'), row('deh', '', 'Dehnen', dehnen.label()), row('mel', '', 'Pausenende melden', melder.on() ? 'An' : 'Aus'), row('psub', 'data', 'Daten sichern', cloud && cloud.fresh() ? 'Im Konto' : g.lastExport ? dlong(g.lastExport) : 'Noch keine Sicherung'), row('psub', 'look', 'Einstellungen')])}<div class="gap"></div>${menu([
       row('tab', 'wissen', 'Wissen und Quellen'), row('psub', 'install', 'App installieren')])}`; };
   const AGE = a => a == null ? 'Keine Angabe' : a < 1 ? 'Unter 1 Jahr' : a < 2 ? '1 bis 2 Jahre' : 'Über 2 Jahre';
   const sportPick = on => `<div class="chips" id="sp-list">${Object.keys(SPORTS).map(k => `<label><input type="checkbox" name="sp" value="${k}" ${on.includes(k) ? 'checked' : ''}>${spName(k)}</label>`).join('')}</div>`;
@@ -749,12 +749,12 @@
 
   /* ---------- Rahmen ---------- */
   const TABS = { ...{ heute: ['Heute', '<path d="M4 11l8-7 8 7v9H4zM10 20v-6h4v6"/>', vHeute], plan: ['Plan', '<path d="M4 6h16v14H4zM4 10h16M8 3v4M16 3v4"/>', vPlan], fortschritt: ['Fortschritt', '<path d="M3 17l6-6 4 4 8-9M15 6h6v6"/>', vFortschritt] }, ...(MOVED || !/^https?:$/.test(location.protocol) ? {} : { freunde: ['Freunde', '<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c0-3.5 2.9-6 6.5-6s6.5 2.5 6.5 6M15.5 4.800a3.5 3.5 0 0 1 0 6.400M18 14.500c2.200.8 3.5 2.800 3.5 5.500"/>', () => social.view()] }), profil: ['Profil', '<circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 3.5-7 8-7s8 3 8 7"/>', vProfil] };
-  const VIEWS = { ...Object.fromEntries(Object.entries(TABS).map(([k, v]) => [k, v[2]])), wissen: vWissen, koerper: () => koerper.view() };
+  const VIEWS = { ...Object.fromEntries(Object.entries(TABS).map(([k, v]) => [k, v[2]])), wissen: vWissen, koerper: () => koerper.view(), dehnen: () => dehnen.view() };
   const theme = () => { const t = st.settings.theme, d = t === 'auto' ? (matchMedia('(prefers-color-scheme:light)').matches ? 'light' : 'dark') : t; document.documentElement.dataset.theme = d; $('meta[name=theme-color]').content = d === 'light' ? '#eef1f8' : '#0b1020'; };
   matchMedia('(prefers-color-scheme:light)').addEventListener('change', theme);
   function drawNav() {
     const nav = $('#nav'); nav.hidden = !ready();
-    nav.innerHTML = Object.entries(TABS).map(([k, [n, i]]) => `<button data-a="tab" data-v="${k}" ${ui.tab === k || (k === 'profil' && ui.tab === 'wissen') || (k === 'fortschritt' && ui.tab === 'koerper') ? 'aria-current="page"' : ''}><svg viewBox="0 0 24 24" aria-hidden="true">${i}</svg>${n}${k === 'freunde' && social && social.news() ? `<i class="dot" aria-label="${social.news()} neue Anfragen"></i>` : ''}</button>`).join('');
+    nav.innerHTML = Object.entries(TABS).map(([k, [n, i]]) => `<button data-a="tab" data-v="${k}" ${ui.tab === k || (k === 'profil' && ui.tab === 'wissen') || (k === 'fortschritt' && ui.tab === 'koerper') || (k === 'heute' && ui.tab === 'dehnen') ? 'aria-current="page"' : ''}><svg viewBox="0 0 24 24" aria-hidden="true">${i}</svg>${n}${k === 'freunde' && social && social.news() ? `<i class="dot" aria-label="${social.news()} neue Anfragen"></i>` : ''}</button>`).join('');
   }
   function render(top) {
     drawNav();
@@ -899,6 +899,8 @@
   Object.assign(A, koerper.actions);
   rueck = Rueckblick.create({ $, esc, nf, head, openSheet, toast, today, setText, dayName, MUSCLES, RANKS, state: () => st });
   Object.assign(A, rueck.actions);
+  dehnen = Dehnen.create({ esc, head, row, menu, fold, openSheet, closeSheet, toast, today, dlong, calendar, setDay, save, state: () => st, render: top => render(top), open: () => A.tab('dehnen'), home: () => A.tab('heute'), visible: () => ui.tab === 'dehnen', unlock: unlockAudio, tone, beep });
+  Object.assign(A, dehnen.actions);
   if (TABS.freunde) { social = Social.create({ dayName, takePlan: (p, days) => {
     const old = JSON.stringify(st), n = L.takePlan(st, p, days, e => { const l = e.lib && LIB.find(x => x.lib === e.lib), b = l ? fromLib(l) : { id: L.uid(), step: 2.5, baseline: [], baselineDate: null, repMin: null, repMax: null, sets: null, rest: null, std: null, lib: null, note: '', archived: false }; if (l && l.goal !== e.goal) Object.assign(b, { repMin: null, repMax: null, sets: null }); return { ...b, name: e.name, goal: e.goal, muscles: e.muscles, secondary: e.secondary, bwPct: e.bwPct }; });
     ui.tab = 'plan'; ui.seg = 'woche'; ui.work = false; commit(); scrollTo(0, 0);
