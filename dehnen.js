@@ -3,6 +3,7 @@
 (function (root) {
   'use strict';
   const L = root.L || (typeof require !== 'undefined' ? require('./logic.js') : null);
+  const B = root.Dehnbilder || (typeof require !== 'undefined' ? require('./dehnbilder.js') : null);
   const HOLD = 30, READY = 6, MINS = [3, 5, 10, 15];
   const AREAS = { nacken: 'Nacken', schulter: 'Schultern, Brust und Rücken', huefte: 'Hüfte und Beine', handgelenk: 'Handgelenke und Unterarme', finger: 'Finger und Daumen' };
   /* side: beide Seiten nacheinander. mob: ruhig bewegen statt halten. Alles ohne Geräte. */
@@ -73,13 +74,16 @@
           <button class="btn pri" data-a="dehgo" data-v="">${x.ok && on() ? 'Noch eine Runde' : 'Dehnen starten'}</button></section>
         <button class="btn" style="margin-top:10px" data-a="dehset">${on() ? 'Ziel ändern' : 'Als Tagesziel einschalten'}</button>
         <h2>Wofür willst du dehnen?</h2>${menu(Object.entries(TOPICS).map(([k, t]) => row('dehtop', k, t.n, of(steps(t.l)), false, t.d)))}
-        <h2>Alle Übungen</h2>${Object.entries(AREAS).map(([k, n]) => { const ids = Object.keys(EX).filter(i => EX[i].a === k); return fold('deh-' + k, n, String(ids.length), menu(ids.map(i => row('dehex', i, EX[i].n)))); }).join('')}
+        <h2>Alle Übungen</h2>${Object.entries(AREAS).map(([k, n]) => { const ids = Object.keys(EX).filter(i => EX[i].a === k); return fold('deh-' + k, n, String(ids.length), menu(ids.map(i => prow(i)))); }).join('')}
         <h2>Mehr</h2>${menu([row('dehadd', '', 'Selbst gedehnt? Zeit eintragen'), row('dehcal', '', 'Kalender')])}
         <p class="small mute" style="margin-top:14px">Es soll leicht ziehen, aber nicht wehtun. Bei Schmerzen, Kribbeln oder Taubheit hör auf und frag ärztlich nach, wenn es nicht weggeht.</p>`;
     }
+    /* Zeile mit Standbild; live: bewegt, flip: gespiegelt für die andere Seite */
+    const prow = (id, val) => `<button class="mrow" data-a="dehex" data-v="${id}">${B.svg(id, { c: 'mini' })}<span class="grow">${esc(EX[id].n)}</span><span class="mv">${val || ''}</span><span class="mute" aria-hidden="true">›</span></button>`;
+    const pic = (id, flip) => B.svg(id, { live: true, flip, label: 'So geht die Übung ' + esc(EX[id].n) });
     const about = id => `<p>${esc(EX[id].d)}</p><p class="mute" style="margin-top:8px">Du spürst es ${esc(EX[id].f)}.</p>`;
-    const topicSheet = k => openSheet(head(TOPICS[k].n) + `<p class="mute" style="margin-bottom:12px">${steps(TOPICS[k].l).length} × ${HOLD} Sekunden. Du kannst jederzeit aufhören, die Zeit bis dahin zählt.</p>` + menu(TOPICS[k].l.map(i => row('dehex', i, EX[i].n, EX[i].side ? 'beide Seiten' : ''))) + `<button class="btn pri" style="margin-top:16px" data-a="dehgo" data-v="t:${k}">Starten</button>`);
-    const exSheet = id => openSheet(head(EX[id].n) + about(id) + `<button class="btn pri" style="margin-top:16px" data-a="dehgo" data-v="e:${id}">${EX[id].side ? '2 × ' : ''}${HOLD} Sekunden starten</button>`);
+    const topicSheet = k => openSheet(head(TOPICS[k].n) + `<p class="mute" style="margin-bottom:12px">${steps(TOPICS[k].l).length} × ${HOLD} Sekunden. Du kannst jederzeit aufhören, die Zeit bis dahin zählt.</p>` + menu(TOPICS[k].l.map(i => prow(i, EX[i].side ? 'beide Seiten' : ''))) + `<button class="btn pri" style="margin-top:16px" data-a="dehgo" data-v="t:${k}">Starten</button>`);
+    const exSheet = id => openSheet(head(EX[id].n) + pic(id) + '<div style="margin-top:14px">' + about(id) + '</div>' + `<button class="btn pri" style="margin-top:16px" data-a="dehgo" data-v="e:${id}">${EX[id].side ? '2 × ' : ''}${HOLD} Sekunden starten</button><a class="btn" style="margin-top:10px;color:inherit;text-decoration:none" target="_blank" rel="noopener noreferrer" href="https://www.youtube.com/results?search_query=${encodeURIComponent('Dehnen ' + EX[id].n + ' Übung')}">Videos auf YouTube suchen</a>`);
     function setSheet() {
       const chip = (type, name, v, n, ck) => `<label><input type="${type}" name="${name}" value="${v}" ${ck ? 'checked' : ''}>${n}</label>`;
       openSheet(head('Dehnen als Tagesziel') + `<span class="lab">Wie lange pro Tag?</span><div class="chips eq">${MINS.map(m => chip('radio', 'dehm', m, m + ' min', m === goal())).join('')}</div>
@@ -102,7 +106,7 @@
       const [id, side] = run.steps[run.i], e = EX[id], nx = run.steps[run.i + 1], s = secs();
       return `<div class="top"><button class="x" data-a="dehstop" aria-label="Beenden">×</button><b class="grow">${run.i + 1} von ${run.steps.length}</b></div>
         <section class="hero dplay"><p class="mute">${esc(AREAS[e.a])}</p><h1>${esc(e.n)}</h1>${side ? `<p class="aim" style="margin-bottom:0">${side === 1 ? 'Erste Seite' : 'Andere Seite'}</p>` : ''}
-          <p class="clock" id="deh-t" role="timer">${s}</p><p id="deh-p"><b>${run.left != null ? 'Pausiert' : run.ready ? 'Mach dich bereit' : e.mob ? 'Ruhig bewegen' : 'Halten und ruhig atmen'}</b></p><div class="bar"><i id="deh-b" style="width:${run.ready ? 0 : (HOLD - s) / HOLD * 100}%"></i></div>
+          <div class="dfig">${pic(id, side === 2)}</div><p class="clock" id="deh-t" role="timer">${s}</p><p id="deh-p"><b>${run.left != null ? 'Pausiert' : run.ready ? 'Mach dich bereit' : e.mob ? 'Ruhig bewegen' : 'Halten und ruhig atmen'}</b></p><div class="bar"><i id="deh-b" style="width:${run.ready ? 0 : (HOLD - s) / HOLD * 100}%"></i></div>
           <div class="dtxt">${about(id)}</div></section>
         <div class="btns" style="margin-top:10px"><button class="btn" data-a="dehpause">${run.left != null ? 'Weiter' : 'Pause'}</button><button class="btn" data-a="dehskip">Überspringen</button></div>
         <p class="small mute" style="margin-top:14px">${nx ? 'Danach: ' + esc(EX[nx[0]].n) + (nx[1] === 2 ? ', andere Seite' : '') : 'Das ist die letzte Übung.'}</p>`;

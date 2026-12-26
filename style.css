@@ -231,3 +231,9 @@ dialog .big small{color:inherit}
 .last .chips button{padding-left:2px;padding-right:2px;white-space:nowrap}
 /* Dehnen */
 .dcard{display:block;width:100%;margin-top:10px;text-align:left}.dcard .bar{margin:10px 0 2px}.dcard.ok .bar i{background:var(--good)}.dplay{text-align:center}.dplay .dtxt{text-align:left;margin-top:18px}.dplay .bar i,.hero>.bar i{background:#ffd21f}
+/* Zeichnungen zu den Dehnübungen, auf dunkler Bühne in beiden Farbschemas gleich */
+.dpic{display:block;width:100%;height:min(42vw,220px);background:radial-gradient(circle at 50% 35%,#2b3a6b,#121930 80%);border-radius:18px}.dpic.mini{width:58px;height:58px;border-radius:13px;flex:none}
+.dpic path,.dpic circle{stroke-linecap:round;stroke-linejoin:round}.dpic .l{fill:none}.dpic .a{stroke:#f3d3bd}.dpic .b{stroke:#bf9a88}.dpic .f{stroke:none}.dpic .f.a{fill:#f3d3bd}.dpic .f.b{fill:#bf9a88}
+.dpic .ap{stroke:#5a7be0}.dpic .bp{stroke:#3a51a0}.dpic .t{stroke:#e9edfb}.dpic .tz{fill:#e9edfb;stroke:#e9edfb}.dpic .sh{stroke:#aab6da}.dpic .f.sh{fill:#aab6da}.dpic .hr{fill:#4b3a3a}.dpic .ey{fill:#2a2230}
+.dpic .hot{stroke:#ff5a3c;opacity:.85}.dpic .pr{fill:none;stroke:#7f8db8;stroke-width:4}.dpic .ar{fill:none;stroke:#ffd21f;stroke-width:3.500}.dpic .at{fill:#ffd21f}.dpic .pm{fill:#f3d3bd;stroke:#f3d3bd;stroke-width:12}.dpic .k{stroke:#cfa48e}.dpic .f.k{fill:#dfb7a1}.dpic .k2{stroke:#dfb7a1}
+.dfig{margin-top:14px}.dplay .clock{font-size:64px;margin:12px 0 4px}
